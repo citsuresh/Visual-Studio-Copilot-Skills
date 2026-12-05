@@ -2,8 +2,8 @@
   "schema": 1,
   "skills": {
     "agent-orchestrator": {
-      "version": 47,
-      "whatsNew": "Shows the orchestrated Visual Studio window in an agent theme while it is orchestrated, and restores its own theme afterwards."
+      "version": 48,
+      "whatsNew": "Says who may approve what: hardware and bench actions are always the user's decision."
     },
     "project-memory-management": {
       "version": 3,

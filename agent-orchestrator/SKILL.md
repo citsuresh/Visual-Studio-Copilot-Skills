@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 47`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 48`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -243,6 +243,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
     script refused with nothing typed. The trust banner could not be raised and is untested live.
     An interleaved before/after timing (4 runs each, noisy machine) gave a median of about 21 s
     before and about 13 s after. Not yet run on another machine or from inside a Visual Studio chat.
+  - v48 - Says who may approve what: hardware and bench actions are always the user's decision. Also states that a delivery ack proves receipt only, that the Working label can be stale, and that phased mailbox work needs an overall deadline.
   - v47 - Shows the orchestrated Visual Studio window in an agent theme while it is orchestrated, and restores its own theme afterwards. New scripts `Get-AgentThemeStatus.ps1` (read-only plan, run at start), `Set-AgentWindowTheme.ps1` (switch with `-Hwnd`, restore with `-Restore`) and the library `AgentTheme.ps1`. The preferred theme is "Green Light" (the person can name another), the fallback is "Sunny Day", and a missing theme never blocks. The theme is changed only during orchestration, for whichever Visual Studio window is the target, with one state entry per window written before the switch so a crash can be repaired. It is driven through `Tools > Theme` with UI Automation, with no keys sent: invoking `Tools > Options` through UI Automation opened nothing on the machine where this was built (Visual Studio 18 Insiders), and the Options page automation properties were empty. Live-tested once on one window: Light to Sunny Day, read back, restored to Light, read back (Begin about 14 s, mostly the idle check; the switch about 1 s). The real run found four bugs the simulated menu could not: the idle check passed `-QuietSeconds 2` while the watcher needs at least 5, dot-sourcing `AgentCursor.ps1` reset this script's `$Restore` switch (it has its own), a script block lost its scope, and a helper was dropped in a rewrite; source checks in `Test-AgentWindowTheme.ps1` now cover them. Not yet verified: Green Light itself (not installed there), several orchestrated windows at once, and whether other open windows of the same Visual Studio change live.
   - v46 - Adds a way to work with a Claude desktop chat: identify the kind of chat first (Step 1b), then send the first message through its chat box and use the mailbox after that. The section "Target is a Claude desktop chat" records what a live test on one machine confirmed (Claude 6.28899.6): the `Prompt` edit and `Send` button, that a set value applies asynchronously (the read-back matched at about 117 ms, so poll it), the empty-box newline, that only the active chat exposes a `Prompt`, how to read the worker's transcript file, and that a Copilot agent in Visual Studio sent a line into a Claude chat this way. It also lists what is not verified. New scripts: `Send-ClaudePrompt.ps1` sends one single-line message into the chat box (refuses a busy chat, a draft, the calling chat and another desktop; polls the read-back; confirms the box empties) and `Read-ClaudeReply.ps1` returns the worker's `Replying to orchestrator` answer from its transcript file. Offline: 28 and 23 assertions in two new suites, with fixtures in the real record shape. Two live checks that type nothing (the sender refused its own window in 0.6 s; the reader parsed a real 17 MB transcript). A first real-send test through the installed script was refused with ClaudeBusy because the target chat was still working (typed nothing, as designed), which led to the optional `-WaitIdleSeconds`. A Copilot agent in Visual Studio also sent a line into a Claude chat by the same steps, ad hoc, before the scripts existed. A real send through the installed script from a Visual Studio agent (`-WaitIdleSeconds 120`) then worked, once on one machine: read-back after 178 ms, box empty 282 ms after Send, 10.9 s in all including the wait for an idle chat; the reader picked this session's file and, as expected, found no answer because nobody had answered with the marker.
   - v45 - `Send-AgentMessage.ps1 -WaitReply` now finds a worker's answer that sits on a later line of a `From orchestrator:` message. Before, `Select-WorkerReply` accepted only a message that began with `Replying to orchestrator:`, but a worker that follows the bootstrap text puts both lines in one chat message, so the answer was missed (seen live, one machine: the worker answered correctly, `ReplyFound` was False). The marker is now matched at the start of any line and the answer is the text after it, so the `From orchestrator:` line is not returned. A marker in the middle of a sentence still does not count, and the bounds between the last two wait cards still keep an older answer out. Offline: 75 router assertions, including the real one-message shape; the earlier tests had only separate messages. Not changed: the timing of the read; the first guess (a wait card not yet drawn) was not supported by the chat data.
@@ -540,6 +541,14 @@ If the supervisor can answer the target agent's question within the user's autho
 not alert the user unnecessarily. Use this host chat's approved repository label, not the target
 repository's name, and never send target chat text, code or diagnostics to the push service.
 
+## Who may approve what
+
+Hardware and bench actions are the user's decision, never the supervisor's. Never answer a worker's request to run a test on a
+bench, reset an endpoint, send to a radio or meter, or use any other hardware: forward the request to the user and wait. Never
+treat a lasting permission ("Always allow", "Allow in this session") as a hardware approval. An approval from an earlier chat or
+session is not reusable: ask again. The supervisor may answer routine questions and tool prompts only within what the user
+authorized for this task (Step 2 brief, Step 4).
+
 ## Step 0: Version Check
 
 Run this **once**, at the very start of a new orchestration session — do not repeat it on every
@@ -835,6 +844,8 @@ Phased work: bootstrap once with phase 1, then send each later phase with `Send-
 finished the previous one (watch for it listening again, or Idle/Pending as in Step 3), and end with `-StopListening`. Send a
 phase only when the worker is listening: a message posted while it is still working waits up to 8 s and is then steered by
 the UI, which interrupts the phase in progress.
+When you start phased work, state a deadline for the whole exchange. If no report has arrived by then, run `-Status`, read the
+transcript once, and report to the user instead of waiting on.
 **Troubleshooting log.** Every send and every listener event is logged as one JSON line: the sender side in
 `%LOCALAPPDATA%\AgentUi\logs\mailbox.jsonl`, each listener in `events.jsonl` in its channel folder under the temp folder.
 `.\Get-AgentMailboxLog.ps1 -Hwnd <h> -SinceMinutes 30` shows both, merged. Entries hold the route taken, timings, why a tier
@@ -851,6 +862,8 @@ finished) and returns `Reply`, `ReplyFound` and `ReplyWaitMs`. If `ReplyFound` i
 `-Bootstrap -WaitListening 90`: the result says `Listening` and, if a card blocks it, `WorkerPending`; answer the card
 (Step 4), and for the rest of the session the worker listens again by itself. Choosing "always allow" is a lasting
 permission: only if the person asks for it.
+**A delivery ack proves receipt, not execution.** The ack file says the listener took the message. It does not say the worker
+understood it or acted on it: confirm progress from the worker's own answer (`-WaitReply`) or the transcript.
 
 **Finding forgotten mailboxes.** `.\Send-AgentMessage.ps1 -Status` lists every channel (add `-Hwnd <h>` for one): whether a
 listener is live, why the last one ended and how many messages wait. A worker that is stuck on an approval card makes the
@@ -987,7 +1000,8 @@ observed and corrected mid-session):
   `Trust once` / `Do not trust`, shown when the target window opens an untrusted folder) is
   reported the same way; chat is disabled until it is answered.
 - **Working** — a `"Working on it..."` or `"Working"` node (the shorter label is the newer
-  experience). Pass `-WorkingMarkers` if a Visual Studio update changes the text again.
+  experience). Pass `-WorkingMarkers` if a Visual Studio update changes the text again. The Working label can be stale (a card
+  open, or a finished turn); treat it as a hint and confirm with a fresh transcript read and the artifact timestamps.
 - **Idle** — neither. Confirmed at once when a new completion footer
   (`"The response used the <model> model..."`, or the short `"The response cost <n> credits."`)
   appears after the reply, after 2 stable polls
@@ -1028,7 +1042,8 @@ question at the end), answer it with `Send-CopilotPrompt.ps1` (Step 4, case 1) i
 authorized to, otherwise report it to the user. The check is a heuristic in both directions:
 a `false` is not proof the task is complete, and a `true` can be a false alarm (for example, a
 reply that merely quotes "let me know whether" while discussing it), so read the tail before
-acting.
+acting. A plain-text request to run hardware is never yours to answer: report it to the user
+(see "Who may approve what").
 
 Two V1 options help a supervisor that cannot stream output: `-ProgressFile <path>` appends every
 `[poll ...]` line to a file as well as the console, and `-NotifyOnDone` beeps when the watch ends
@@ -1070,7 +1085,7 @@ real-time chat streaming. A timeout ends this wait, not the supervised task or d
   Require explicit target/repository arguments; missing arguments must fail non-interactively
   with a clear parameter name and usage example before device access. Do not invent a command,
   combine cleanup-only with another test or normal-state exercise, or execute it without the
-  required hardware authorization. Cleanup must independently read back and print the final
+  user's explicit hardware approval for this action. Cleanup must independently read back and print the final
   device state against the documented safe baseline; exit code zero alone is not verification.
   A timeout, null cleanup handle or failed read-back leaves state unverified: report that
   explicitly, preserve the original test failure, and report cleanup failure separately.

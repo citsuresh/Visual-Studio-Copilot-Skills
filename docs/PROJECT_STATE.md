@@ -5,7 +5,7 @@ This file is overwritten (not appended) at the end of each working session. Earl
 ## Current focus
 
 2026-12-04: an agent theme for the orchestrated Visual Studio window, a presence watcher, and a GraphTools MSBuild fix found on a
-second machine. `agent-orchestrator` is at v47, `ui-interaction` at v30, `read-aloud` is unversioned (not in the index). All
+second machine. `agent-orchestrator` is at v48 (uncommitted: approval wording), `ui-interaction` at v30, `read-aloud` is unversioned (not in the index). All
 committed, pushed (`origin/main` 3b98a1a) and installed.
 - v47 (agent theme): while a Visual Studio window is orchestrated it shows an agent theme (preferred "Green Light", fallback
   "Sunny Day", the person may name another with `Get-AgentThemeStatus.ps1 -SetPreference`), then its own theme is restored. The

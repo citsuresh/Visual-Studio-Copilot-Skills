@@ -648,3 +648,13 @@ Decision: one read-only script checks what went wrong by hand in this repo: line
 Two judgement calls. (1) A line feed without a carriage return is a FAIL only in a file that is new or changed (git status); unchanged legacy files give one WARN line, because git normalises them and a repo-wide conversion is a change of its own. (2) The personal-data check stores nothing personal: it reads the Windows user name (4 or more characters, whole-word match) and the git e-mail addresses (local and global, public/example addresses skipped) from the machine at run time, plus a generic per-user profile path pattern, over every tracked text file. It also runs `scripts/Update-SkillsIndex.ps1 -Check` when that file exists, so a changelog reworded without a version bump is a FAIL. It does not run the suites unless `-RunTests` is given (slow). It did not replace `scripts/Update-SkillsIndex.ps1` or the hooks: it checks that the index is current, and the person decides whether to wire it into `.githooks`.
 
 First real run found a vertical tab (0x0B) in place of the "v" of "version" in the 2026-11-13 entry of this file, an escape bug (a bell character once landed in a skill file for the same reason); `docs/PROJECT_STATE.md` had called it a typo.
+
+## 2026-12-05: agent-orchestrator v48, who may approve what
+
+Decision: the skill now says in one place ("Who may approve what") that hardware and bench actions are the user's decision. The supervisor never answers a worker's request to run a test on a bench, reset an endpoint or use hardware; it forwards the request and waits. A lasting permission ("Always allow", "Allow in this session") is never a hardware approval, and an approval from an earlier chat or session is not reused.
+
+Why: a review of the skill against the mailbox rules found no explicit sentence for this. The nearest text covered git (commit and push need the user's say-so), lasting tool permissions (only when the person asks) and "answer within the user's authorization" in the alerts section, which is about when to alert, not about what may be approved. The cleanup bullet asked for "the required hardware authorization" without saying who gives it.
+
+Three smaller wording fixes in the same version: a delivery ack proves receipt, not execution; the Working label can be stale and is a hint, not state; phased mailbox work states an overall deadline, after which the supervisor runs `-Status`, reads the transcript once and reports to the user.
+
+Not done, on purpose: two directional mailboxes, worker-pushed status and heartbeat reports, and "read the transcript only when a report is overdue" are missing from the skill. They are new design, not wording, so they wait for the generic two-way mailbox skill.
