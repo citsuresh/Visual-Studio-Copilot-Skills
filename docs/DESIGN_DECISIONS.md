@@ -658,3 +658,15 @@ Why: a review of the skill against the mailbox rules found no explicit sentence 
 Three smaller wording fixes in the same version: a delivery ack proves receipt, not execution; the Working label can be stale and is a hint, not state; phased mailbox work states an overall deadline, after which the supervisor runs `-Status`, reads the transcript once and reports to the user.
 
 Not done, on purpose: two directional mailboxes, worker-pushed status and heartbeat reports, and "read the transcript only when a report is overdue" are missing from the skill. They are new design, not wording, so they wait for the generic two-way mailbox skill.
+
+## 2026-12-05: agent-orchestrator v49, changelog moved to references/changelog.md
+
+Decision: the 360-line changelog left `agent-orchestrator/SKILL.md` for `agent-orchestrator/references/changelog.md` (SKILL.md went from 1,331 to about 970 lines). `SKILL.md` keeps `CURRENT_SKILL_VERSION` and one pointer line. The entry for the current version still supplies `whatsNew`.
+
+Why: a weaker model loads the whole `SKILL.md` on every use, and over a quarter of it was history that no step needs. The move changes no step, so behaviour is the same.
+
+How the tools follow: `scripts/Update-SkillsIndex.ps1` and `scripts/Check-Repo.ps1` read the changelog from `SKILL.md` and, when it exists, from `<skill>/references/changelog.md` in the same skill folder, so any skill can use the convention. `Test-CheckRepo.ps1` covers a changelog kept there (passes, and fails when the current version is missing). The installer already copies whole skill folders, so the new folder installs without a change.
+
+Also in v49: the stale sentence naming `tools/Watch-CopilotChat.ps1` ("old name, not renamed yet") now names `tools/Watch-CopilotChatV1.ps1`, the file in AgentDebugToolkit today.
+
+Not done yet: moving Steps 2 to 4 into `references/`. That changes what a weaker model sees first, so it needs its own decision. Also open: the pre-push "unbumped" warning compares `SKILL.md` only, so an edit that touches only `references/` would not trigger it.

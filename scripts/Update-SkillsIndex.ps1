@@ -5,7 +5,8 @@ Generates skills-index.json (version + one-line "what's new" per skill) from the
 .DESCRIPTION
 For every <folder>\SKILL.md in the repo that has a `CURRENT_SKILL_VERSION = N` line, the index holds
 N and the first sentence of the changelog entry for vN (the "- vN <dash> text" line plus its indented
-continuation lines). The changelog order in the file does not matter; the entry is found by number.
+continuation lines). The changelog is read from SKILL.md and, when it exists, from <skill>/references/changelog.md.
+The order of the entries does not matter; the entry is found by number.
 No AI and no commit message is involved: the same SKILL.md files always give the same index.
 Skills with no CURRENT_SKILL_VERSION (for example install-skills) are not indexed.
 
@@ -98,7 +99,10 @@ foreach ($name in $names) {
     $lines = Get-Content -LiteralPath (Join-Path (Join-Path $RepoRoot $name) 'SKILL.md') -Encoding UTF8
     $ver = Get-SkillVersion $lines
     if ($null -eq $ver) { if (-not $Check) { Write-Host "Not indexed (no CURRENT_SKILL_VERSION): $name" }; continue }
-    $new = Get-WhatsNew $lines $ver
+    $changeLines = @($lines)
+    $refChangelog = Join-Path (Join-Path (Join-Path $RepoRoot $name) 'references') 'changelog.md'
+    if (Test-Path -LiteralPath $refChangelog) { $changeLines += @(Get-Content -LiteralPath $refChangelog -Encoding UTF8) }
+    $new = Get-WhatsNew $changeLines $ver
     if (-not $new) { Write-Host "WARNING: $name has no changelog entry for v$ver; whatsNew left empty." }
     $entries += [pscustomobject]@{ Name = $name; Version = $ver; WhatsNew = $new }
 }

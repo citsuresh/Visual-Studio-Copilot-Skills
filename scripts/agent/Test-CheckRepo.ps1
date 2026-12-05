@@ -172,6 +172,29 @@ try {
     $r = Invoke-Checker $fx
     Assert-True ($r.Code -eq 1 -and (@($r.Problems | Where-Object { $_.Check -eq 'version' -and $_.Message -match 'out of date' }).Count -eq 1)) "A reworded changelog line without a version change must FAIL as out of date: $($r.Raw)"
 
+    # The changelog may live in <skill>\references\changelog.md instead of SKILL.md; both tools must read it there.
+    $fx = New-Fixture 'ref-changelog'
+    $p7 = Join-Path $fx 'demo\SKILL.md'
+    $skillText = [IO.File]::ReadAllText($p7)
+    $moved = "- v2 - Second version.$crlf- v1 - First version.$crlf"
+    $skillText = $skillText.Replace("  - v2 - Second version.$crlf  - v1 - First version.$crlf", '- Changelog: demo\references\changelog.md' + $crlf)
+    [IO.File]::WriteAllText($p7, $skillText, (New-Object Text.UTF8Encoding($false)))
+    Write-FixtureFile $fx 'demo\references\changelog.md' ("# demo changelog`n- v2 - Second version.`n- v1 - First version.`n")
+    $sv = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fx 'scripts\Update-SkillsIndex.ps1') -RepoRoot $fx 2>&1 | Out-Null
+    $ErrorActionPreference = $sv
+    $r = Invoke-Checker $fx
+    Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0) "A changelog kept in references\changelog.md must satisfy the version check and the index: $($r.Raw)"
+    Assert-True (([IO.File]::ReadAllText((Join-Path $fx 'skills-index.json'))) -match 'Second version') 'The index generator must take whatsNew from references\changelog.md.'
+
+    $fx = New-Fixture 'ref-changelog-missing'
+    $p8 = Join-Path $fx 'demo\SKILL.md'
+    $t8 = [IO.File]::ReadAllText($p8).Replace("  - v2 - Second version.$crlf  - v1 - First version.$crlf", '')
+    [IO.File]::WriteAllText($p8, $t8, (New-Object Text.UTF8Encoding($false)))
+    Write-FixtureFile $fx 'demo\references\changelog.md' "# demo changelog`n- v1 - First version.`n"
+    $r = Invoke-Checker $fx
+    Assert-True ($r.Code -eq 1 -and (Has-Problem $r 'FAIL' 'version')) 'A references\changelog.md without the current version must FAIL version.'
+
     $fx = New-Fixture 'no-generator' -NoGenerator
     $r = Invoke-Checker $fx
     Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0) "A repo without scripts\Update-SkillsIndex.ps1 must still pass the number check: $($r.Raw)"
@@ -181,4 +204,4 @@ finally {
     try { if (Test-Path -LiteralPath $base) { Get-ChildItem -LiteralPath $base -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; [IO.Directory]::Delete($base, $true) } } catch { }
     $ErrorActionPreference = $saved
 }
-Write-Host "PASS: $script:assertions assertions; a clean repo passes, and line endings (new file FAIL, legacy WARN), control characters, parse errors, version without changelog line, changelog ahead of version, stale index, front-matter name, SCRIPTS.md columns and missing file, broken links (code and web links ignored) and personal data (path, runtime user name, configured e-mail) are caught; untracked folders and non-ASCII names are checked; a reworded changelog line without a version change is caught; placeholders are accepted. Real repo untouched."
+Write-Host "PASS: $script:assertions assertions; a clean repo passes, and line endings (new file FAIL, legacy WARN), control characters, parse errors, version without changelog line, changelog ahead of version, stale index, front-matter name, SCRIPTS.md columns and missing file, broken links (code and web links ignored) and personal data (path, runtime user name, configured e-mail) are caught; untracked folders and non-ASCII names are checked; a reworded changelog line without a version change is caught; a changelog kept in references\changelog.md is read by the checker and the index generator; placeholders are accepted. Real repo untouched."

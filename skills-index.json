@@ -2,8 +2,8 @@
   "schema": 1,
   "skills": {
     "agent-orchestrator": {
-      "version": 48,
-      "whatsNew": "Says who may approve what: hardware and bench actions are always the user's decision."
+      "version": 49,
+      "whatsNew": "Moves this changelog out of SKILL.md into references/changelog.md so the skill is shorter to load."
     },
     "project-memory-management": {
       "version": 3,

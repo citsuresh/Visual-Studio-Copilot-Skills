@@ -11,7 +11,7 @@
       encoding       WARN: a .ps1 with non-ASCII text and no BOM is read as ANSI by Windows PowerShell 5.1.
       parse          every .ps1 must parse (Windows PowerShell parser).
       front-matter   every <skill>\SKILL.md starts with --- and has name (equal to its folder) and description.
-      version        a skill with CURRENT_SKILL_VERSION = N needs a changelog line "- vN", no changelog line newer than N, and the
+      version        a skill with CURRENT_SKILL_VERSION = N needs a changelog line "- vN" (in SKILL.md or in <skill>\references\changelog.md), no changelog line newer than N, and the
                      same N in skills-index.json. When scripts\Update-SkillsIndex.ps1 exists it is also run with -Check, so a stale
                      whatsNew (changelog wording changed without a new version) is a FAIL too.
       scripts-index  every row of docs\SCRIPTS.md has five columns and points to an existing file.
@@ -133,7 +133,10 @@ foreach ($skillFile in @(Get-ChildItem -LiteralPath $Root -Directory | ForEach-O
     $versionMatch = [regex]::Match($text, 'CURRENT_SKILL_VERSION\s*=\s*(\d+)')
     if (-not $versionMatch.Success) { continue }
     $current = [int]$versionMatch.Groups[1].Value
-    $entries = @([regex]::Matches($text, '(?m)^\s*-\s*v(\d+)\b') | ForEach-Object { [int]$_.Groups[1].Value })
+    $changelogText = $text
+    $refChangelog = Join-Path (Join-Path (Split-Path -Parent $skillFile) 'references') 'changelog.md'
+    if (Test-Path -LiteralPath $refChangelog) { $changelogText += "`n" + [IO.File]::ReadAllText($refChangelog) }
+    $entries = @([regex]::Matches($changelogText, '(?m)^\s*-\s*v(\d+)\b') | ForEach-Object { [int]$_.Groups[1].Value })
     if ($entries -notcontains $current) { Add-Result 'FAIL' 'version' "$skill is v$current but its changelog has no '- v$current' line. Add one (its first sentence becomes whatsNew in the index)." }
     elseif (@($entries | Where-Object { $_ -gt $current }).Count -gt 0) { Add-Result 'FAIL' 'version' "$skill changelog has an entry newer than CURRENT_SKILL_VERSION = $current. Raise the version or remove the entry." }
     else { Add-Pass 'version' 1 }
