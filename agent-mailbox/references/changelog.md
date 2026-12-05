@@ -2,6 +2,7 @@
 
 One entry per version bump, never delete earlier entries. The version number in SKILL.md (CURRENT_SKILL_VERSION) must have an entry here: its first sentence becomes whatsNew in skills-index.json. Add new entries at the top.
 
+- v5 - Tightens the To and From line rule so no message is skipped. The agent writes the To line before each send command and the From line right after each message arrives, including the started status and the result; heartbeats need no line. A watched test of v4 showed the agent skipped two of its To lines.
 - v4 - Uses orchestrator and agent as the example roles and shows every message to the person as To and From lines in each chat. The orchestrator chat shows To Agent and From Agent, the agent chat shows From Orchestrator and To Orchestrator; the bootstrap text carries the rule and Send and Receive end with the line to write. Party names are still free; the label is the name with a capital first letter.
 - v3 - Adds Get-AgentMailSummary.ps1, a read-only timeline (with a live -Watch view) of what was sent and received, and a narration rule so each agent tells its own person what it sent and received. The timeline is built from the log, which still never holds message text; the log now records the reply id. The usage and the bootstrap text carry the rule.
 - v2 - Adds -TextFile to Send-AgentMail.ps1 so text with double quotes or non-ASCII characters arrives exactly and stays off the command line. The script never deletes the file; the usage text also says a result closes the task only with -ReplyTo.

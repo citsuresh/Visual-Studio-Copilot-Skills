@@ -104,8 +104,9 @@ Two heartbeats exist and mean different things: the **listener heartbeat** (sect
 
 ## 6a. Showing the person what is going on
 
-- **To / From lines (a rule for each side).** In its own chat, when it happens and between tool calls, each side writes a line for
-  every message it sends or receives. Orchestrator chat: `To Agent: <text>`, `From Agent: <text>`. Agent chat:
+- **To / From lines (a rule for each side).** In its own chat, each side writes one line for every message it sends or receives and never skips
+  one (the started status, questions, blockers and results too; heartbeats need no line): the `To` line before it runs the send
+  command, the `From` line as soon as a message arrives and before it acts on it, also between tool calls. Orchestrator chat: `To Agent: <text>`, `From Agent: <text>`. Agent chat:
   `From Orchestrator: <text>`, `To Orchestrator: <text>`. The name is the other party's channel name with a capital first letter.
   `<text>` is the message text, or a one-line summary above about 300 characters; no secrets. The text is already in that chat, so
   nothing new is stored. The bootstrap text carries the rule, and `Send-AgentMail.ps1` and `Receive-AgentMail.ps1` end their

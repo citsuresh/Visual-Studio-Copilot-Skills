@@ -5,7 +5,7 @@ description: 'Two-way file mailbox for two agents on the same machine and Window
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 4`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
+- `CURRENT_SKILL_VERSION = 5`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
 - Changelog: `references\changelog.md`.
 
 # agent-mailbox
@@ -35,8 +35,9 @@ privacy rules. This file is the short version.
 
 The person sees two chats and the mailbox between them. Two things keep them informed without storing message text anywhere new:
 
-- **To / From lines in each chat.** Each side writes, in its own chat and when it happens (not only at the end, and between tool
-  calls), a line for every message: the orchestrator chat shows `To Agent: <text>` and `From Agent: <text>`; the agent chat shows
+- **To / From lines in each chat.** Each side writes, in its own chat, one line for every message and never skips one (the started
+  status, questions, blockers and results too; heartbeats need no line). It writes the `To` line before it runs the send command and
+  the `From` line as soon as a message arrives, before acting on it, and also between tool calls, not only at the end: the orchestrator chat shows `To Agent: <text>` and `From Agent: <text>`; the agent chat shows
   `From Orchestrator: <text>` and `To Orchestrator: <text>`. The name is the other party's channel name with a capital first
   letter. `<text>` is the message text, or a one-line summary when it is longer than about 300 characters; no secrets. The text is
   already in that chat, so nothing new is stored. The bootstrap text carries the rule to the other side, and `Send-AgentMail.ps1`

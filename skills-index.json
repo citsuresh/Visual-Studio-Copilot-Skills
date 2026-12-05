@@ -2,8 +2,8 @@
   "schema": 1,
   "skills": {
     "agent-mailbox": {
-      "version": 4,
-      "whatsNew": "Uses orchestrator and agent as the example roles and shows every message to the person as To and From lines in each chat."
+      "version": 5,
+      "whatsNew": "Tightens the To and From line rule so no message is skipped."
     },
     "agent-orchestrator": {
       "version": 49,

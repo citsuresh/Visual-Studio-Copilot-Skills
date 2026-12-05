@@ -309,7 +309,7 @@ try {
     Assert-True ($logText -match '"replyTo":"' + $i1.Id) 'The log must record the reply id.'
     Assert-True ($logText -notmatch 'MARKER-') 'The log must still never hold message text.'
     $boot = Invoke-Script $bootScript @('-Channel', 'c19', '-As', 'agent', '-Peer', 'orchestrator')
-    Assert-True ($boot.Out -match 'Keep your person informed' -and $boot.Out -match "'From Orchestrator: <text>'" -and $boot.Out -match "'To Orchestrator: <text>'") "The bootstrap must carry the To and From line rule with the peer's label: $($boot.Out)"
+    Assert-True ($boot.Out -match 'Keep your person informed' -and $boot.Out -match "'From Orchestrator: <text>'" -and $boot.Out -match "'To Orchestrator: <text>'" -and $boot.Out -match 'BEFORE you run each Send command' -and $boot.Out -match 'never skipped') "The bootstrap must carry the To and From line rule with the peer's label: $($boot.Out)"
     Assert-True ((Get-AgentMailLabel 'agent') -ceq 'Agent' -and (Get-AgentMailLabel 'orchestrator') -ceq 'Orchestrator' -and (Get-AgentMailLabel 'a') -ceq 'A') 'The label must be the name with a capital first letter.'
     $lineSend = Invoke-Script $sendScript @('-Channel', 'c20', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'instruction', '-Text', 'label test')
     Assert-True ($lineSend.Out -match 'In your chat write: To Agent: <the text>') "Send must end with the To line to write: $($lineSend.Out)"
