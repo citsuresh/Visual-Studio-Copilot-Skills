@@ -308,6 +308,10 @@ try {
     $logText = [IO.File]::ReadAllText((Get-AgentMailChannelPaths -Channel c19).Log)
     Assert-True ($logText -match '"replyTo":"' + $i1.Id) 'The log must record the reply id.'
     Assert-True ($logText -notmatch 'MARKER-') 'The log must still never hold message text.'
+    Write-AgentMailLog -Channel c19 -Entry ([ordered]@{ event = 'route'; bootstrap = $false; stop = $false; sent = $true; tier = 'Mailbox'; ms = 412; attempts = @('Mailbox: Delivered'); error = '' })
+    Write-AgentMailLog -Channel c19 -Entry ([ordered]@{ event = 'route'; bootstrap = $true; stop = $false; sent = $false; tier = 'None'; ms = 90; attempts = @('Ui: ChatBusy'); error = 'ChatBusy: the chat is working' })
+    $smRoute = Invoke-Script $summaryScript @('-Channel', 'c19')
+    Assert-True ($smRoute.Out -match 'router: sent via Mailbox in 412 ms' -and $smRoute.Out -match 'router: NOT SENT via None in 90 ms \(bootstrap\)\s+\[Ui: ChatBusy\]\s+- ChatBusy') "Summary must show route events: $($smRoute.Out)"
     $boot = Invoke-Script $bootScript @('-Channel', 'c19', '-As', 'agent', '-Peer', 'orchestrator')
     Assert-True ($boot.Out -match 'Keep your person informed' -and $boot.Out -match "'From Orchestrator: <text>'" -and $boot.Out -match "'To Orchestrator: <text>'" -and $boot.Out -match 'BEFORE you run each Send command' -and $boot.Out -match 'never skipped') "The bootstrap must carry the To and From line rule with the peer's label: $($boot.Out)"
     Assert-True ((Get-AgentMailLabel 'agent') -ceq 'Agent' -and (Get-AgentMailLabel 'orchestrator') -ceq 'Orchestrator' -and (Get-AgentMailLabel 'a') -ceq 'A') 'The label must be the name with a capital first letter.'

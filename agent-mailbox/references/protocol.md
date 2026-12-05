@@ -114,7 +114,7 @@ Two heartbeats exist and mean different things: the **listener heartbeat** (sect
 - **Timeline (`Get-AgentMailSummary.ps1`, read-only).** Built only from `events.jsonl` (and its rotated `.1`): per event the time,
   sender, receiver, kind, id, length, the id it replies to, whether the receiver took it, waiting or withdrawn, and when a receiver
   started or stopped listening; then a NOW line from the same data as `Get-AgentMailStatus.ps1`. A `question` and a `blocker` are
-  marked. `-Watch` redraws when the events or the status change (the silence counter alone does not trigger a redraw);
+  marked. `route` events written by agent-orchestrator (the tier used, timing, tiers tried, reason for a failure; never text) appear as `router:` lines. `-Watch` redraws when the events or the status change (the silence counter alone does not trigger a redraw);
   `-MaxSeconds` ends it. The log records the reply id (an id, never text) for this. It writes nothing and never shows message text.
 
 ## 7. Failure and recovery
@@ -157,5 +157,6 @@ Two heartbeats exist and mean different things: the **listener heartbeat** (sect
 
 ## 10. Relationship to agent-orchestrator
 
-Independent. `agent-orchestrator` keeps its own one-way mailbox (`Send-AgentMessage.ps1`, `Wait-AgentMailbox.ps1`) until a later,
-separate change moves it onto this skill. Nothing here changes how the orchestrator works today.
+`agent-orchestrator` uses this skill as its mailbox (agent-orchestrator v50): `Send-AgentMessage.ps1` posts as `orchestrator` to `agent`,
+reads the agent's `result`, `question` and `blocker` messages for `-WaitReply`, takes its bootstrap text from `Get-AgentMailBootstrap.ps1` and writes a
+`route` event into the channel log. Its old one-way mailbox is removed. This skill does not depend on the orchestrator.

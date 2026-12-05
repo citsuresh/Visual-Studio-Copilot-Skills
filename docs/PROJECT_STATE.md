@@ -36,8 +36,8 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   `-WaitReply` fix, read-aloud meeting check, and the model-switch rules (a session can switch its own model through the window's
   model menu; applies from the NEXT reply; rules live in the user's GLOBAL `~/.claude/CLAUDE.md`, this repo's `CLAUDE.md` holds only
   project-specific instructions).
-- Offline suites at last run: theme status 38, window theme 51, send-agent-message 75, input watcher 13, Claude sender 28, Claude
-  reader 23, mailbox 76, router 75, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 23, unbumped warning 6, agent-mailbox 100.
+- Offline suites at last run: theme status 38, window theme 51, send-agent-message 87, input watcher 13, Claude sender 28, Claude
+  reader 23, router 87, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 23, unbumped warning 6, agent-mailbox 101.
 - Standing user rules: UI automation must never disturb a person typing; keep testing cheap (offline first, batch live runs);
   commit, push and install only when asked; model suggestions follow the global file; commit email for every clone here and under
   `~/.copilot/toolkits` is the person's own address set in each repo's local git config.
@@ -59,7 +59,6 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
 - GraphTools: the BuildHost warnings in the OpenWayCOSEM graph build (BuildHost shutdown, "not responding", legacy framework and
   x86/MSIL mismatches) appeared on both the helper binary and the final one with identical counts; probably the old-style
   .NET Framework projects, not confirmed. The vswhere fallback route has never run on a real machine.
-- `Test-AgentMailbox.ps1` failed once in a run of five suites and passed in six reruns; cause not found.
 - Mailbox: the worker's self-stop after two timeouts and a worker that never listens again are tested offline only; waits longer
   than 400 s are untried.
 - Ten other scripts still use `$PSScriptRoot` in a `param()` default, empty under `powershell.exe -File` (user chose to leave

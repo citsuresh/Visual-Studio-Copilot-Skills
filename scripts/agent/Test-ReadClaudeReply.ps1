@@ -18,7 +18,7 @@ function New-Line([string]$Type, [string]$Stamp, $Content, [string]$Role = 'assi
     ($o | ConvertTo-Json -Depth 8 -Compress)
 }
 $text = { param($t) [ordered]@{ type = 'text'; text = $t } }
-$wait = [ordered]@{ type = 'tool_use'; id = 'toolu_1'; name = 'Bash'; input = [ordered]@{ command = 'Wait-AgentMailbox.ps1 -Channel w1' } }
+$wait = [ordered]@{ type = 'tool_use'; id = 'toolu_1'; name = 'Bash'; input = [ordered]@{ command = 'Receive-AgentMail.ps1 -Channel w1' } }
 
 $lines = @(
     '{"type":"bridge-session","sessionId":"fixture","lastSequenceNum":3}',
@@ -81,7 +81,7 @@ try {
     $a = Join-Path $dir 'aaaa.jsonl'; $b = Join-Path $dir 'bbbb.jsonl'; $c = Join-Path $dir 'cccc.jsonl'
     $mk = { param($p, $ls, $age) [IO.File]::WriteAllText($p, (($ls -join "`n") + "`n"), $enc); [IO.File]::SetLastWriteTimeUtc($p, [DateTime]::UtcNow.AddMinutes(-$age)) }
     & $mk $a $lines 30
-    & $mk $b (@($lines) + (New-Line 'assistant' '2026-11-26T12:00:00.000Z' (& $text 'run Wait-AgentMailbox.ps1 -Channel wzz999 now'))) 20
+    & $mk $b (@($lines) + (New-Line 'assistant' '2026-11-26T12:00:00.000Z' (& $text 'run Receive-AgentMail.ps1 -Channel wzz999 now'))) 20
     & $mk $c @('{"type":"bridge-session","sessionId":"c"}') 5
     Assert-True ((Find-ClaudeSessionFile -ProjectFolder $dir -Channel 'wzz999') -eq $b) 'The file whose end names the channel must be chosen over a newer file.'
     Assert-True ((Find-ClaudeSessionFile -ProjectFolder $dir -Channel 'nomatch') -eq $c) 'With no channel match the newest file is the fallback.'

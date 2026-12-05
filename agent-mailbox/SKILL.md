@@ -5,7 +5,7 @@ description: 'Two-way file mailbox for two agents on the same machine and Window
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 5`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
+- `CURRENT_SKILL_VERSION = 6`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
 - Changelog: `references\changelog.md`.
 
 # agent-mailbox
@@ -71,4 +71,4 @@ The person sees two chats and the mailbox between them. Two things keep them inf
 
 ## Relationship to other skills
 
-Independent of `agent-orchestrator`, which keeps its own one-way mailbox for now.
+`agent-orchestrator` uses this skill as its mailbox (tier 1 of `Send-AgentMessage.ps1`, with the orchestrator and the agent as the two parties) and falls back to typing into the chat when no agent listens. This skill does not depend on it.

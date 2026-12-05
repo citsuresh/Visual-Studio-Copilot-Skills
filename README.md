@@ -77,6 +77,8 @@ Agent-orchestrator v39 adds `Send-AgentMessage.ps1`: a message goes by mailbox w
 
 Agent-orchestrator v40 logs mailbox traffic for troubleshooting (`Get-AgentMailboxLog.ps1`): route, timings and reasons for both sides, with message length and a short hash instead of text by default, 512 KB rotation and 30-day cleanup.
 
+Agent-orchestrator v50 sends and reads through the two-way `agent-mailbox` skill (orchestrator and agent as the two parties) instead of its own one-way mailbox, keeps the UI sender as the fallback, and `-WaitReply` now returns the agent's result, question or blocker from the mailbox. `Get-AgentMailSummary.ps1` replaces the old log viewer.
+
 ## Prerequisites
 
 - Visual Studio 2026, **Professional or Enterprise** (Agent Skills is not available in the free

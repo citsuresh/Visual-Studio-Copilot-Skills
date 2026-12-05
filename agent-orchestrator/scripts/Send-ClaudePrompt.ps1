@@ -3,8 +3,8 @@
     Sends ONE single-line message into a Claude desktop chat (Claude.exe) through its chat box, using UI Automation only.
 
 .DESCRIPTION
-    For a Claude desktop chat the window is used once: for the first message, which tells the worker to run
-    Wait-AgentMailbox.ps1. Every later message goes through the mailbox (Send-AgentMessage.ps1 -Channel). Copilot's
+    For a Claude desktop chat the window is used once: for the first message, which tells the agent to listen
+    with Receive-AgentMail.ps1 (agent-mailbox). Every later message goes through the mailbox (Send-AgentMessage.ps1 -Channel). Copilot's
     Send-CopilotPrompt.ps1 does not work on this app. See agent-orchestrator/SKILL.md, "Target is a Claude desktop chat".
 
     No keyboard, mouse, window activation or focus change is used: the chat box (an Edit named "Prompt") is filled with

@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 49`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 50`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -58,15 +58,12 @@ message, several matches the candidate list); `-Hwnd` wins when both are given.
 | Script | Use it for | Changes anything? |
 | --- | --- | --- |
 | `Send-CopilotPrompt.ps1` | Step 2: guard drafts, new session (optional), clear, paste, verify, then Send; `-OverwriteInput` permits draft replacement | Sends a prompt |
-| `Send-AgentMessage.ps1` | Step 2b: send one message by the fastest safe route: mailbox (worker listening), then `Send-CopilotPrompt.ps1`, then its `-Conservative` path; `-Bootstrap` starts mailbox mode, `-StopListening` ends it | Sends a message |
-| `Wait-AgentMailbox.ps1` | Run by the worker chat after each task in mailbox mode: waits for the next message and prints it | Writes only the mailbox folder |
+| `Send-AgentMessage.ps1` | Step 2b: send one message by the fastest safe route: the two-way mailbox (the agent-mailbox skill, agent listening), then `Send-CopilotPrompt.ps1`, then its `-Conservative` path; `-Bootstrap` starts mailbox mode, `-WaitReply` returns the agent's result, question or blocker, `-StopListening` ends it. Needs agent-mailbox installed beside this skill | Sends a message |
 | `Send-ClaudePrompt.ps1` | Step 1b / "Target is a Claude desktop chat": send ONE single-line message into a Claude desktop chat box (the first message; later ones go by mailbox). UIA only, no keyboard or mouse; refuses a busy chat, a draft, the calling chat itself and another virtual desktop; polls the read-back (the editor applies a set value late) | Types into the chat box; `-NoSend` fills and clears it again |
-| `Read-ClaudeReply.ps1` | "Target is a Claude desktop chat": the worker's `Replying to orchestrator` answer from its transcript file (`-SessionFile`, or `-Folder` and `-Channel`; `-AfterTimestamp` = your send time); returns only that answer | Read-only (reads the end of the transcript file) |
+| `Read-ClaudeReply.ps1` | Fallback only, for an agent that was not started with the mailbox bootstrap: a `Replying to orchestrator` answer from a Claude chat's transcript file (`-SessionFile`, or `-Folder` and `-Channel`; `-AfterTimestamp` = your send time); returns only that answer | Read-only (reads the end of the transcript file) |
 | `Get-AgentThemeStatus.ps1` | Step 0 / "Agent theme": read-only plan per open Visual Studio window (is Green Light installed, which theme would be used); `-SetPreference` writes the person's choice (only when asked) | No (`-SetPreference` writes `%USERPROFILE%\.copilot\agent-theme.json`) |
 | `Set-AgentWindowTheme.ps1` | "Agent theme": `-Hwnd` switches the target window to the agent theme (records the original first), `-Restore` puts it back, `-DryRun` and `-Explore` only read | Switches a theme through `Tools > Theme` (UIA only, no keys) |
 | `AgentTheme.ps1` | Library for the two theme scripts (names, plan, state file, begin, restore); dot-sourced, runs nothing | No |
-| `Get-AgentMailboxLog.ps1` | Troubleshooting: shows the sender and listener logs of a channel merged, oldest first | No |
-| `AgentMailbox.ps1` | Library for the scripts above (folder layout, liveness, limits); dot-sourced, runs nothing | No |
 | `Watch-CopilotChatV2.ps1` | Step 3 (default): light poll until Pending, Idle, or timeout; no prompt text | No |
 | `Watch-CopilotChatV1.ps1` | Step 3: full-tree poll; returns prompt question/options, `AwaitingReply`, banners | No |
 | `Get-CopilotChatTranscript.ps1` | Step 3: full text of the latest reply/replies, with structural `Kind` per message | No |
@@ -223,6 +220,9 @@ involved), so do it every time a new session starts rather than skipping it to s
    changed skill, and clones, updates and builds the toolkits; tell the user the new text applies
    from a new chat session. On no, proceed with the current session and do not ask again in it.
 6. If versions match: proceed silently — no need to announce anything.
+6b. Only when you will use Step 2b: the two-way mailbox is the separate `agent-mailbox` skill, which must be installed beside this one
+   (`Test-Path "$env:USERPROFILE\.copilot\skills\agent-mailbox\SKILL.md"`). `Send-AgentMessage.ps1` refuses to run without it; if it is
+   missing, tell the user to run `& "<skills repo>\Install-Skills.ps1" -SkipToolkits` (it installs every skill) and stop that step.
 6a. Toolkit check (also when the versions match). Skip it if step 5 just ran the installer
    successfully. Run this read-only command, which changes nothing:
    `& "<skills repo>\Install-Skills.ps1" -Check -Remote -MaxAgeHours 6 | Select-String '^TOOLKIT: AgentDebugToolkit '`
@@ -459,98 +459,102 @@ Then click Send:
 ```
 (`SendButton`'s `AutomationId` IS reliable, unlike the input.)
 
-## Step 2b - Faster messages by mailbox (opt-in per worker)
+## Step 2b - Messages by the two-way mailbox (agent-mailbox), the UI as the fallback
 
-**When to use it.** Only for work that needs to-and-fro between you and the worker: phases you hand over one by one,
+**When to use it.** Only for work that needs to-and-fro between you and the agent: phases you hand over one by one,
 questions you expect to answer, instructions you will adjust. A one-shot task (send it, wait for the result) goes by
-`Send-CopilotPrompt.ps1`: a listening worker costs a turn on every wait and shows as busy, which a one-shot task never needs.
+`Send-CopilotPrompt.ps1`: a listening agent costs a turn on every wait and shows as busy, which a one-shot task never needs.
 
-`Send-AgentMessage.ps1` is the sender to use when a worker will receive several messages. Routes, in order:
-1. **Mailbox.** If the worker chat is running `Wait-AgentMailbox.ps1` (heartbeat under 3 s old, from the recorded
-   process), the message is posted as a file and claimed in about 0.2 s. Nothing is typed, no window is touched and
-   the person at the keyboard is not disturbed: no quiet wait, no focus or pointer taken, no red dot, and it does not
-   matter which window or virtual desktop the person is using (the UI routes refuse a window on another desktop).
-   This is the main reason to prefer it when the person is working on the same machine. A worker that has just taken a message listens again within seconds;
+**The mailbox is the `agent-mailbox` skill** (installed beside this one; read its `SKILL.md` for the protocol). You are the party
+`orchestrator`, the target chat is the party `agent`, and the channel is named from the window handle (`w` plus the handle in
+lower-case hex) or given with `-Channel` (lower-case letters, digits and `-`, at most 31 characters). It is two-way: the agent
+reports its own `status` ("started"), `question`, `blocker`, `result` and `heartbeat` as messages, so you do not scrape its chat.
+The old one-way mailbox (`Wait-AgentMailbox.ps1`) is gone.
+
+`Send-AgentMessage.ps1` is the sender to use when an agent will receive several messages. Routes, in order:
+1. **Mailbox.** If the agent chat is running `Receive-AgentMail.ps1` (heartbeat under 3 s old, from the recorded process), the
+   message is posted as a file and claimed in about 0.2 s. Nothing is typed, no window is touched and the person at the
+   keyboard is not disturbed: no quiet wait, no focus or pointer taken, no red dot, and it does not matter which window or
+   virtual desktop the person is using (the UI routes refuse a window on another desktop). This is the main reason to prefer
+   it when the person is working on the same machine. An agent that has just taken a message listens again within seconds;
    the router waits up to 8 s for that (`-ReListenWaitSeconds`) instead of typing into its chat.
 2. **UI sender.** `Send-CopilotPrompt.ps1`, with every guard. A chat that was listening is busy, so this tier steers it.
 3. **Conservative UI sender.** `-Conservative`: the older steps, only after a mechanical failure of tier 2. A refusal
    that is a decision (a draft in the input, the person typing, off-screen input, a banner, own-host window) is
    returned as it is.
+The UI is also the only way to send the first message: a mailbox cannot wake an idle chat.
 
-Starting it: the mailbox cannot wake an idle chat. Send the first task with
-`.\Send-AgentMessage.ps1 -Hwnd <h> -Bootstrap -Text '<one-line task>'`; it goes by UI and adds one line telling the worker
-to run `Wait-AgentMailbox.ps1 -Channel <name>` after each task and treat its printed MESSAGE as the next instruction.
-Later messages: `.\Send-AgentMessage.ps1 -Hwnd <h> -Text '<message>'` (multi-line text is fine by mailbox, not by UI).
-Phased work: bootstrap once with phase 1, then send each later phase with `Send-AgentMessage.ps1` once the worker has
-finished the previous one (watch for it listening again, or Idle/Pending as in Step 3), and end with `-StopListening`. Send a
-phase only when the worker is listening: a message posted while it is still working waits up to 8 s and is then steered by
-the UI, which interrupts the phase in progress.
-When you start phased work, state a deadline for the whole exchange. If no report has arrived by then, run `-Status`, read the
-transcript once, and report to the user instead of waiting on.
-**Troubleshooting log.** Every send and every listener event is logged as one JSON line: the sender side in
-`%LOCALAPPDATA%\AgentUi\logs\mailbox.jsonl`, each listener in `events.jsonl` in its channel folder under the temp folder.
-`.\Get-AgentMailboxLog.ps1 -Hwnd <h> -SinceMinutes 30` shows both, merged. Entries hold the route taken, timings, why a tier
-was skipped or failed, and each message's length and short hash, never its text (add `-LogText` to a send to keep the
-sender's own text; the listener never logs text). Logs rotate at 512 KB and anything older than 30 days is deleted
-automatically. When a send behaved oddly, read this log before guessing.
+**Starting it.** `.\Send-AgentMessage.ps1 -Hwnd <h> -Bootstrap -Text '<one-line task>'` goes by the UI and adds the lines from
+`Get-AgentMailBootstrap.ps1` (the receive command, the send command and kinds, the heartbeat, the approval rule and the To/From
+line rule). Later messages: `.\Send-AgentMessage.ps1 -Hwnd <h> -Text '<message>'` (multi-line text is fine by mailbox, not by
+UI). Phased work: bootstrap once with phase 1, then send each later phase once the agent has finished the previous one (its
+`result` arrived, or it listens again), and end with `-StopListening`. A message posted while the agent is still working waits up
+to 8 s and is then steered by the UI, which interrupts the phase in progress. When you start phased work, state a deadline for the
+whole exchange; if no report has arrived by then, run `-Status`, read the transcript once, and report to the user instead of
+waiting on. The first listen command may ask the person for an Allow (an agent reported this): use
+`-Bootstrap -WaitListening 90`; the result says `Listening` and, if a card blocks it, `WorkerPending`; answer the card
+(Step 4), and for the rest of the session the agent listens again by itself. "Always allow" is a lasting permission: only if the
+person asks for it.
 
-**Reading the answer.** A mailbox message is not a user prompt, so `Read-CopilotReply.ps1 -AfterPrompt` cannot anchor on it.
-Send with `-WaitReply` (needs `-Hwnd`): the router waits until the worker's listener starts again (that is the sign it
-finished) and returns `Reply`, `ReplyFound` and `ReplyWaitMs`. If `ReplyFound` is false, read `ReplyNote`, then
-`Get-CopilotChatTranscript.ps1 -Hwnd <h> -Last 8`. `Watch-CopilotChatV2.ps1` never reports Idle while a worker listens
-(its chat is busy): use the listener heartbeat (`-WaitReply`, or `-Status`) or the transcript, not the watcher.
-**Starting it.** The first listen command may ask the person for an Allow (an agent reported this). Use
-`-Bootstrap -WaitListening 90`: the result says `Listening` and, if a card blocks it, `WorkerPending`; answer the card
-(Step 4), and for the rest of the session the worker listens again by itself. Choosing "always allow" is a lasting
-permission: only if the person asks for it.
-**A delivery ack proves receipt, not execution.** The ack file says the listener took the message. It does not say the worker
-understood it or acted on it: confirm progress from the worker's own answer (`-WaitReply`) or the transcript.
+**Kinds.** A normal send is an `instruction`. `-Kind question|status` sends that kind; an answer to the agent's question is
+`-Kind answer -ReplyTo <ReplyId> -Text '<answer>'`. A stop is only `-StopListening`.
 
-**Finding forgotten mailboxes.** `.\Send-AgentMessage.ps1 -Status` lists every channel (add `-Hwnd <h>` for one): whether a
-listener is live, why the last one ended and how many messages wait. A worker that is stuck on an approval card makes the
-router answer `WorkerPending` (what it waits for) instead of retrying: answer the card (Step 4), then send again.
+**Reading the answer.** `-WaitReply` waits for the agent's next `result`, `question` or `blocker` (or its `answer`, after a question of yours) and returns `Reply` (its text),
+`ReplyKind`, `ReplyId`, `ReplyFound`, `ReplyWaitMs` and `ReplyUpdates` (the other messages that arrived with or before it: statuses, a second message of the same batch, and older ones marked `earlier`; nothing is dropped unseen). It reads the
+mailbox, not the chat, so it needs only the channel and works for a Claude desktop chat too. A result that replies to an older message is not taken as this reply. Do not run `Receive-AgentMail.ps1` as the orchestrator on the same channel while using `-WaitReply`: one receiver per direction, and `-WaitReply` refuses. If `ReplyFound` is false, read
+`ReplyNote`, run `Get-AgentMailSummary.ps1 -Channel <name>`, and only then read the transcript once
+(`Get-CopilotChatTranscript.ps1 -Hwnd <h> -Last 8`). A `question` or `blocker` is for you to answer or take to the person: a
+hardware or bench action is never approved by a message (see "Who may approve what"). `Watch-CopilotChatV2.ps1` never reports Idle
+while an agent listens (its chat is busy): use `-WaitReply`, `-Status` or the summary, not the watcher.
+**A delivery ack proves receipt, not execution.** It says the listener took the message. Confirm progress from the agent's own
+`status` and `result` messages.
+
+**Seeing what is going on.** `.\Send-AgentMessage.ps1 -Status` lists every orchestrator/agent channel (add `-Hwnd <h>` or
+`-Channel` for one): whether the agent listens, why the last listener ended, whether a task is open or OVERDUE (nothing from the
+agent for 120 s while a task is open), and how many messages wait. `Get-AgentMailSummary.ps1 -Channel <name>` (add `-Watch` for a
+live view in a terminal tab) prints one line per event, including this router's own `router:` lines (the tier used, timing, tiers
+tried, why one failed). Neither shows message text: the channel log holds ids and lengths only, there is no `-LogText`, and
+the logs rotate at 512 KB and are deleted after 30 days. When a send behaved oddly, read the summary before guessing.
 
 **Always end it.** As soon as the to-and-fro is over (the last phase is done, or the person stops the work), send
-`.\Send-AgentMessage.ps1 -Hwnd <h> -StopListening` and check the worker went idle (Step 3), so its chat no longer shows as
-busy and no turns are spent waiting. Do this on early exits and failures too (Step 7). The worker is also told to stop
-by itself after two timeouts in a row (about 13 minutes without a message) and to tell the person.
-**Resuming.** A stopped mailbox is not a new thing to create: the channel (named from the window handle) and its log stay. To talk to the worker again,
-send `Send-AgentMessage.ps1 -Hwnd <h> -Bootstrap -Text '<next task>'` again: it goes by UI like the first time (an idle chat cannot be
-woken by a mailbox), tells the worker to listen on the same channel, and later messages go by mailbox again. The worker never
+`.\Send-AgentMessage.ps1 -Hwnd <h> -StopListening` and check the agent went idle (Step 3), so its chat no longer shows as
+busy and no turns are spent waiting. Do this on early exits and failures too (Step 7). The agent is also told to stop
+by itself after two timeouts in a row (about four minutes without a message) and to tell the person.
+**Resuming.** A stopped mailbox is not a new thing to create: the channel and its log stay. To talk to the agent again, send
+`Send-AgentMessage.ps1 -Hwnd <h> -Bootstrap -Text '<next task>'` again: it goes by UI like the first time (an idle chat cannot be
+woken by a mailbox), tells the agent to listen on the same channel, and later messages go by mailbox again. The agent never
 resumes by itself after a stop. A restarted Visual Studio has a new window handle and so a new channel automatically.
-Ending it: `-StopListening`. The worker keeps listening only while it obeys the loop (each wait ends after 400 s and the
-worker runs it again); a worker that stops, errors or is stopped by the person drops back to the UI routes by itself.
 The result has `Sent`, `Tier`, `Attempts` (one line per tier tried), `Preview` (the first 120 characters of the message) and
 `Display`, one line to show the person.
-- **Keep the exchange visible.** The person usually sees only your reply text: tool output is collapsed in their view, so
-  a `Display` line printed by a command is not shown to them. Write the exchange into your reply as plain text, in order, for
-  example `Master -> worker (mailbox, 0.7 s): <preview>` followed by `Worker: <its reply, one line>`. For every message you send, show the person the `Display` line in your reply (direction,
-  route, time, preview) and, when the worker answers, a one- or two-line summary of its reply. The bootstrap tells the worker
-  to begin each reply to a mailbox message with `From orchestrator: <a few words>` and its final answer with
-  `Replying to orchestrator: <a few words>`, so someone watching the worker's chat can follow both directions (read those
-  answers with the watchers of Step 3); the printed message itself also shows in the worker's command output. Never send or summarize secrets. While a worker listens its chat shows as
-busy. Messages are private to the user's account, deleted when read or after 10 minutes, and limited to 8000 characters.
+- **Keep the exchange visible, in your own chat.** The person usually sees only your reply text: tool output is collapsed in
+  their view, so a `Display` line printed by a command is not shown to them. For every message you send or receive, write a line
+  in your reply when it happens (between tool calls, not only at the end): `To Agent: <text>` for a message you send and
+  `From Agent: <text>` for one you receive. `<text>` is the message text, or a one-line summary above about 300 characters; never
+  secrets. The bootstrap tells the agent to write the matching `From Orchestrator:` and `To Orchestrator:` lines in its own chat;
+  that is a rule, not enforced, so an agent may skip some, and `Get-AgentMailSummary.ps1 -Watch` is the complete view. Messages are
+  private to the user's account, deleted when read or after 10 minutes, and limited to 8000 characters.
+
 ## Target is a Claude desktop chat
 
 Used when Step 1b says the target is a Claude desktop chat. Observed on one machine (Claude desktop 6.28899.6 with Claude
 Code 2.1.330, 2026-11-26); a second machine agreed on the items marked (also seen). Treat "Not verified" items as unknown.
 
 **Strategy: use the window once, then the mailbox.**
-1. Send the FIRST message through the chat box. It tells the worker to run `Wait-AgentMailbox.ps1 -Channel <name>` (the
-   bootstrap text from Step 2b). This is the only step that needs the window.
-2. Send every later message with `Send-AgentMessage.ps1 -Channel <name> -Text ...`. Use `-Channel`, never `-Hwnd`, so no
-   Copilot UI tier is tried. Delivery took 0.4 to 0.6 s and the listener claimed within 0.1 s (also seen). A worker may move
+1. Send the FIRST message through the chat box. It carries the agent-mailbox bootstrap lines: build it as the task, a space, and
+   the bootstrap lines joined into one line:
+   `(& "<skills>\agent-mailbox\scripts\Get-AgentMailBootstrap.ps1" -Channel <name> -As agent -Peer orchestrator) -join ' '`
+   (`<skills>` is `%USERPROFILE%\.copilot\skills`). This is the only step that needs the window.
+2. Send every later message with `Send-AgentMessage.ps1 -Channel <name> -Text ...`. Use `-Channel` and no window: the UI tiers cannot run and
+   answer `NoWindow`, so nothing is typed. Delivery took 0.4 to 0.6 s and the listener claimed within 0.1 s (also seen). An agent may move
    the listener to the background after some minutes and still answer (also seen).
-3. Read the answer from the worker's transcript file, not from the window: `Read-ClaudeReply.ps1 -Folder <working folder> -Channel <name> -AfterTimestamp <time of your send>` returns only the answer. `-WaitReply` cannot be used: it needs `-Hwnd` and
-   the Copilot reader. The file is `~\.claude\projects\<working folder, with : and \ replaced by ->\<session id>.jsonl`, one JSON
-   object per line; the worker's text is in `message.content[].text` of records of type `assistant`. Other record types sit
-   between them and the last line is often not a message, so never decide that the worker is finished from the last line:
-   wait for a text starting with `Replying to orchestrator` that is newer than your send time. One folder holds many session
-   files and titles are not unique (two files had the same title), so pick the file by finding your channel name in its tail,
-   with the newest file by write time as the fallback. The file holds full prompts: return only the matching text, and never
-   print or log the rest.
+3. Read the answer with `-WaitReply`: it reads the agent's `result`, `question` or `blocker` from the mailbox, so it needs only
+   `-Channel`. `Read-ClaudeReply.ps1` (the transcript file) is a fallback for an agent that was not started with the bootstrap
+   lines: it returns the text of a message starting with `Replying to orchestrator` that is newer than your send time. One
+   folder holds many session files and titles are not unique, so pick the file by finding your channel name in its tail, with
+   the newest file by write time as the fallback. The file holds full prompts: return only the matching text, and never print
+   or log the rest.
 4. Do not trust the window for busy or idle. A listener running in the background keeps the chat busy for as long as it
-   listens. Use the mailbox ack, the listener heartbeat (`Send-AgentMessage.ps1 -Status`) and the reply text.
+   listens. Use `-Status`, `Get-AgentMailSummary.ps1` and the agent's own messages.
 
 **How to send the first message (the chat box): `Send-ClaudePrompt.ps1 -Text "<one line>"`** (add `-NoSend` to fill and clear without sending, `-WaitIdleSeconds <n>` to wait for a working chat to finish instead of refusing at once, `-AllowOwnHost` only for a deliberate test into the calling chat). It does the steps below; they are listed so you know what it refuses. The box is an Edit named `Prompt` (ValuePattern and TextPattern); the button
 named `Send` (InvokePattern) exists only while the box holds text. Find the Edit by `ControlType Edit` and `Name Prompt` with

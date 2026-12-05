@@ -2,12 +2,12 @@
   "schema": 1,
   "skills": {
     "agent-mailbox": {
-      "version": 5,
-      "whatsNew": "Tightens the To and From line rule so no message is skipped."
+      "version": 6,
+      "whatsNew": "The timeline also shows route events that agent-orchestrator writes into a channel's log."
     },
     "agent-orchestrator": {
-      "version": 49,
-      "whatsNew": "Moves this changelog out of SKILL.md into references/changelog.md so the skill is shorter to load."
+      "version": 50,
+      "whatsNew": "Moves the mailbox onto the two-way agent-mailbox skill and removes the old one-way mailbox."
     },
     "project-memory-management": {
       "version": 3,

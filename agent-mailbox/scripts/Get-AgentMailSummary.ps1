@@ -72,6 +72,14 @@ function Format-SummaryEvent($e) {
             $how = if ($reason -ceq 'Delivered') { 'taken by receiver' } elseif ($reason -ceq 'NotClaimedYet') { 'waiting, not taken yet' } elseif ($reason -ceq 'NotClaimed') { 'WITHDRAWN, not taken in time' } elseif ($reason -ceq 'Queued') { 'queued' } else { "refused: $reason" }
             return ('{0}  {1} -> {2}  {3}  id {4}  {5} chars{6}  ({7}){8}' -f $time, $e.from, $e.to, $e.kind, $e.id, $e.PSObject.Properties['length'].Value, $reply, $how, $mark)
         }
+        'route' {
+            $how = if ($e.sent) { 'sent' } else { 'NOT SENT' }
+            $what = @(); if ($e.bootstrap) { $what += 'bootstrap' }; if ($e.stop) { $what += 'stop' }
+            $extra = if ($what.Count -gt 0) { " ($($what -join ', '))" } else { '' }
+            $tried = @($e.attempts | Where-Object { $_ }); $tried = if ($tried.Count -gt 0) { '  [' + ($tried -join ' | ') + ']' } else { '' }
+            $why = if ($e.error) { '  - ' + $e.error } else { '' }
+            return ('{0}  router: {1} via {2} in {3} ms{4}{5}{6}' -f $time, $how, $e.tier, $e.ms, $extra, $tried, $why)
+        }
         'claim' { return ('{0}  {1} received {2} id {3} from {4}' -f $time, $e.to, $e.kind, $e.id, $e.from) }
         'receive-start' { return ('{0}  {1} started listening for {2} (up to {3} s)' -f $time, $e.as, $e.peer, $e.waitSeconds) }
         'receive-end' { if ([string]$e.reason -cne 'message') { return ('{0}  {1} stopped listening: {2}' -f $time, $e.as, $e.reason) } else { return $null } }

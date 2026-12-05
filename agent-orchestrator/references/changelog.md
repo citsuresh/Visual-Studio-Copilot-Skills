@@ -3,6 +3,7 @@
 One entry per version bump, never delete earlier entries. The version number in SKILL.md (CURRENT_SKILL_VERSION) must have an entry here:
 its first sentence becomes whatsNew in skills-index.json. Entries are found by number, so their order does not matter; add new ones at the top.
 
+- v50 - Moves the mailbox onto the two-way agent-mailbox skill and removes the old one-way mailbox. Send-AgentMessage.ps1 now posts and reads through agent-mailbox (the orchestrator and the agent are the two parties), -WaitReply returns the agent's result, question or blocker from the mailbox instead of its chat, -Kind and -ReplyTo send an answer, the bootstrap comes from agent-mailbox, and the UI sender stays the fallback. Wait-AgentMailbox.ps1, AgentMailbox.ps1 and Get-AgentMailboxLog.ps1 are deleted (Get-AgentMailSummary.ps1 replaces the log viewer, there is no -LogText), and Step 0 checks that agent-mailbox is installed.
 - v49 - Moves this changelog out of SKILL.md into references/changelog.md so the skill is shorter to load. Corrects the toolkit watcher file name (tools/Watch-CopilotChatV1.ps1) and teaches Update-SkillsIndex.ps1 and Check-Repo.ps1 to read a skill's changelog from this file; no step changed.
 - v1 — versioning introduced.
 - v2 — extracted the generic UIA mechanics (AgentDebugToolkit path-fallback, `DOTNET_ROOT`
