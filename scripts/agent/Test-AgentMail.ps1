@@ -43,70 +43,70 @@ try {
     Assert-True (-not (Test-AgentMailName ('a' * 32))) 'A 32-character name is too long.'
     Assert-True (-not (Test-AgentMailName "job1`n")) 'A name with a trailing newline must be refused.'
     Assert-True (-not (Test-AgentMailName '..')) 'A traversal name must be refused.'
-    $r = Send-AgentMail -Channel c1 -From master -To worker -Kind instruction -Text 'hello'
+    $r = Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind instruction -Text 'hello'
     Assert-True ($r.Sent -and $r.Id -and $r.Reason -eq 'Queued') 'A first send must queue and record the parties.'
-    $r = Send-AgentMail -Channel c1 -From master -To intruder -Kind instruction -Text 'x'
+    $r = Send-AgentMail -Channel c1 -From orchestrator -To intruder -Kind instruction -Text 'x'
     Assert-True ((-not $r.Sent) -and $r.Reason -match 'PartyNotInChannel') "A third party must be refused: $($r.Reason)"
-    $r = Send-AgentMail -Channel c1 -From master -To master -Kind instruction -Text 'x'
+    $r = Send-AgentMail -Channel c1 -From orchestrator -To orchestrator -Kind instruction -Text 'x'
     Assert-True ((-not $r.Sent) -and $r.Reason -match 'PartyNotInChannel') 'Sending to oneself must be refused.'
 
     # ---- round trip, both directions, order, fields ----
-    $first = Receive-AgentMail -Channel c1 -As worker -Peer master -WaitSeconds 5
-    Assert-True ($first.ExitReason -eq 'message' -and @($first.Messages).Count -eq 1 -and $first.Messages[0].text -eq 'hello' -and $first.Messages[0].from -eq 'master' -and $first.Messages[0].kind -eq 'instruction') 'Master to worker must arrive intact.'
+    $first = Receive-AgentMail -Channel c1 -As agent -Peer orchestrator -WaitSeconds 5
+    Assert-True ($first.ExitReason -eq 'message' -and @($first.Messages).Count -eq 1 -and $first.Messages[0].text -eq 'hello' -and $first.Messages[0].from -eq 'orchestrator' -and $first.Messages[0].kind -eq 'instruction') 'Master to agent must arrive intact.'
     $instructionId = [string]$first.Messages[0].id
-    [void](Send-AgentMail -Channel c1 -From worker -To master -Kind status -Text 'started' -ReplyTo $instructionId)
-    $back = Receive-AgentMail -Channel c1 -As master -Peer worker -WaitSeconds 5
-    Assert-True ($back.ExitReason -eq 'message' -and $back.Messages[0].text -eq 'started' -and $back.Messages[0].replyTo -eq $instructionId -and $back.Messages[0].from -eq 'worker') 'Worker to master must arrive, with replyTo.'
+    [void](Send-AgentMail -Channel c1 -From agent -To orchestrator -Kind status -Text 'started' -ReplyTo $instructionId)
+    $back = Receive-AgentMail -Channel c1 -As orchestrator -Peer agent -WaitSeconds 5
+    Assert-True ($back.ExitReason -eq 'message' -and $back.Messages[0].text -eq 'started' -and $back.Messages[0].replyTo -eq $instructionId -and $back.Messages[0].from -eq 'agent') 'Agent to orchestrator must arrive, with replyTo.'
     $multi = "line one`r`nline two with unicode " + [char]0x00E9 + " and 'quotes' and `"double`""
-    [void](Send-AgentMail -Channel c1 -From master -To worker -Kind question -Text $multi)
-    $got = Receive-AgentMail -Channel c1 -As worker -Peer master -WaitSeconds 5
+    [void](Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind question -Text $multi)
+    $got = Receive-AgentMail -Channel c1 -As agent -Peer orchestrator -WaitSeconds 5
     Assert-True ($got.Messages[0].text -ceq $multi) 'Multi-line text with unicode and quotes must round trip exactly.'
-    foreach ($n in 1..3) { [void](Send-AgentMail -Channel c1 -From master -To worker -Kind instruction -Text "m$n"); Start-Sleep -Milliseconds 15 }
-    $three = Receive-AgentMail -Channel c1 -As worker -Peer master -WaitSeconds 5
+    foreach ($n in 1..3) { [void](Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind instruction -Text "m$n"); Start-Sleep -Milliseconds 15 }
+    $three = Receive-AgentMail -Channel c1 -As agent -Peer orchestrator -WaitSeconds 5
     Assert-True ((@($three.Messages | ForEach-Object { $_.text }) -join ',') -eq 'm1,m2,m3') 'Waiting messages must come oldest first, in one call.'
 
     # ---- limits and refusals ----
-    Assert-True ((Send-AgentMail -Channel c1 -From master -To worker -Kind instruction -Text ('x' * 8001)).Reason -match '^TooLong') 'Over 8000 characters must be refused.'
-    Assert-True ((Send-AgentMail -Channel c1 -From master -To worker -Kind instruction -Text ('x' * 8000)).Sent) 'Exactly 8000 characters must be accepted.'
-    [void](Receive-AgentMail -Channel c1 -As worker -Peer master -WaitSeconds 5)
-    Assert-True ((Send-AgentMail -Channel c1 -From master -To worker -Kind instruction -Text '').Reason -match '^Empty') 'An empty instruction must be refused.'
-    Assert-True ((Send-AgentMail -Channel c1 -From master -To worker -Kind shout -Text 'x').Reason -match '^BadKind') 'An unknown kind must be refused.'
-    Assert-True ((Send-AgentMail -Channel c1 -From worker -To master -Kind answer -Text 'x').Reason -match '^NeedsReplyTo') 'An answer without replyTo must be refused.'
-    Assert-True ((Send-AgentMail -Channel c1 -From worker -To master -Kind heartbeat).Sent) 'A heartbeat may have no text.'
-    [void](Receive-AgentMail -Channel c1 -As master -Peer worker -WaitSeconds 5)
+    Assert-True ((Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind instruction -Text ('x' * 8001)).Reason -match '^TooLong') 'Over 8000 characters must be refused.'
+    Assert-True ((Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind instruction -Text ('x' * 8000)).Sent) 'Exactly 8000 characters must be accepted.'
+    [void](Receive-AgentMail -Channel c1 -As agent -Peer orchestrator -WaitSeconds 5)
+    Assert-True ((Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind instruction -Text '').Reason -match '^Empty') 'An empty instruction must be refused.'
+    Assert-True ((Send-AgentMail -Channel c1 -From orchestrator -To agent -Kind shout -Text 'x').Reason -match '^BadKind') 'An unknown kind must be refused.'
+    Assert-True ((Send-AgentMail -Channel c1 -From agent -To orchestrator -Kind answer -Text 'x').Reason -match '^NeedsReplyTo') 'An answer without replyTo must be refused.'
+    Assert-True ((Send-AgentMail -Channel c1 -From agent -To orchestrator -Kind heartbeat).Sent) 'A heartbeat may have no text.'
+    [void](Receive-AgentMail -Channel c1 -As orchestrator -Peer agent -WaitSeconds 5)
     foreach ($n in 1..20) { [void](Send-AgentMail -Channel full -From a -To b -Kind status -Text "s$n") }
     Assert-True ((Send-AgentMail -Channel full -From a -To b -Kind status -Text 'one too many').Reason -match '^InboxFull') 'The 21st waiting message must be refused.'
 
     # ---- stop, and messages before a stop ----
-    [void](Send-AgentMail -Channel c2 -From master -To worker -Kind instruction -Text 'before')
-    [void](Send-AgentMail -Channel c2 -From master -To worker -Kind stop)
-    $s = Receive-AgentMail -Channel c2 -As worker -Peer master -WaitSeconds 5
+    [void](Send-AgentMail -Channel c2 -From orchestrator -To agent -Kind instruction -Text 'before')
+    [void](Send-AgentMail -Channel c2 -From orchestrator -To agent -Kind stop)
+    $s = Receive-AgentMail -Channel c2 -As agent -Peer orchestrator -WaitSeconds 5
     Assert-True ($s.ExitReason -eq 'stop' -and @($s.Messages).Count -eq 2 -and $s.Messages[0].text -eq 'before') 'A stop must end the receive and arrive after earlier messages.'
 
     # ---- timeouts: two in a row stop the listener, a message resets the count ----
-    $t1 = Receive-AgentMail -Channel c3 -As worker -Peer master -WaitSeconds 1
+    $t1 = Receive-AgentMail -Channel c3 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($t1.ExitReason -eq 'timeout' -and $t1.TimeoutsInARow -eq 1 -and -not $t1.ShouldStop) 'The first timeout must not stop the listener.'
-    $t2 = Receive-AgentMail -Channel c3 -As worker -Peer master -WaitSeconds 1
+    $t2 = Receive-AgentMail -Channel c3 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($t2.TimeoutsInARow -eq 2 -and $t2.ShouldStop) 'The second timeout in a row must set ShouldStop.'
-    [void](Send-AgentMail -Channel c3 -From master -To worker -Kind instruction -Text 'wake')
-    [void](Receive-AgentMail -Channel c3 -As worker -Peer master -WaitSeconds 5)
-    $t3 = Receive-AgentMail -Channel c3 -As worker -Peer master -WaitSeconds 1
+    [void](Send-AgentMail -Channel c3 -From orchestrator -To agent -Kind instruction -Text 'wake')
+    [void](Receive-AgentMail -Channel c3 -As agent -Peer orchestrator -WaitSeconds 5)
+    $t3 = Receive-AgentMail -Channel c3 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($t3.TimeoutsInARow -eq 1 -and -not $t3.ShouldStop) 'A message must reset the timeout count.'
 
     # ---- receipt ack, queued vs withdrawn, listener liveness (a real receiver process) ----
-    [void](Send-AgentMail -Channel c4 -From master -To worker -Kind status -Text 'prime')
-    [void](Receive-AgentMail -Channel c4 -As worker -Peer master -WaitSeconds 5)
-    $r = Send-AgentMail -Channel c4 -From master -To worker -Kind instruction -Text 'nobody listens' -WaitAckMs 600
+    [void](Send-AgentMail -Channel c4 -From orchestrator -To agent -Kind status -Text 'prime')
+    [void](Receive-AgentMail -Channel c4 -As agent -Peer orchestrator -WaitSeconds 5)
+    $r = Send-AgentMail -Channel c4 -From orchestrator -To agent -Kind instruction -Text 'nobody listens' -WaitAckMs 600
     Assert-True ($r.Sent -and $r.Delivered -eq $false -and $r.Reason -match '^NotClaimedYet') 'With no listener the message stays queued and is not delivered.'
-    $w = Send-AgentMail -Channel c4 -From master -To worker -Kind instruction -Text 'withdraw me' -WaitAckMs 600 -WithdrawIfUnclaimed
+    $w = Send-AgentMail -Channel c4 -From orchestrator -To agent -Kind instruction -Text 'withdraw me' -WaitAckMs 600 -WithdrawIfUnclaimed
     Assert-True ((-not $w.Sent) -and $w.Reason -match '^NotClaimed') 'An unclaimed message must be withdrawn when asked.'
-    $dir4 = Get-AgentMailDirectionPaths -Channel c4 -From master -To worker
+    $dir4 = Get-AgentMailDirectionPaths -Channel c4 -From orchestrator -To agent
     Assert-True (@([IO.Directory]::GetFiles($dir4.Inbox, '*.msg')).Count -eq 1) 'Only the queued message (not the withdrawn one) must remain in the inbox.'
-    $drained = Receive-AgentMail -Channel c4 -As worker -Peer master -WaitSeconds 5
+    $drained = Receive-AgentMail -Channel c4 -As agent -Peer orchestrator -WaitSeconds 5
     Assert-True (@($drained.Messages).Count -eq 1 -and $drained.Messages[0].text -eq 'nobody listens') 'A message queued while nobody listened must be waiting for the next receive.'
-    $rx = Start-Receiver 'c4' 'worker' 'master' 20 'rx4'
-    Assert-True (Wait-Live 'c4' 'master' 'worker') 'A running receiver must count as a live listener.'
-    $d = Send-AgentMail -Channel c4 -From master -To worker -Kind instruction -Text 'listening now' -WaitAckMs 8000
+    $rx = Start-Receiver 'c4' 'agent' 'orchestrator' 20 'rx4'
+    Assert-True (Wait-Live 'c4' 'orchestrator' 'agent') 'A running receiver must count as a live listener.'
+    $d = Send-AgentMail -Channel c4 -From orchestrator -To agent -Kind instruction -Text 'listening now' -WaitAckMs 8000
     Assert-True ($d.Delivered -eq $true -and $d.AckMs -ge 0) "A message to a live listener must be acked: $($d.Reason)"
     [void]$rx.Process.WaitForExit(15000)
     $rxOut = Get-Content -LiteralPath $rx.OutFile -Raw
@@ -122,29 +122,29 @@ try {
     [IO.File]::Delete($dir4.Listener)
 
     # ---- open task and overdue ----
-    $i = Send-AgentMail -Channel c5 -From master -To worker -Kind instruction -Text 'do it'
+    $i = Send-AgentMail -Channel c5 -From orchestrator -To agent -Kind instruction -Text 'do it'
     $row = @(Get-AgentMailStatus -Channel c5)[0]
     Assert-True ($row.OpenTask -and -not $row.Overdue) 'An instruction must open a task that is not overdue at once.'
     Start-Sleep -Milliseconds 1500
     $row = @(Get-AgentMailStatus -Channel c5 -ExpectEverySeconds 1)[0]
     Assert-True ($row.OpenTask -and $row.Overdue) 'Silence beyond the limit with a task open must be overdue.'
-    [void](Send-AgentMail -Channel c5 -From worker -To master -Kind heartbeat)
+    [void](Send-AgentMail -Channel c5 -From agent -To orchestrator -Kind heartbeat)
     $row = @(Get-AgentMailStatus -Channel c5 -ExpectEverySeconds 1)[0]
-    Assert-True ($row.OpenTask -and -not $row.Overdue) 'A heartbeat from the worker must clear the overdue flag.'
-    [void](Send-AgentMail -Channel c5 -From worker -To master -Kind result -Text 'done' -ReplyTo 'not-the-instruction')
+    Assert-True ($row.OpenTask -and -not $row.Overdue) 'A heartbeat from the agent must clear the overdue flag.'
+    [void](Send-AgentMail -Channel c5 -From agent -To orchestrator -Kind result -Text 'done' -ReplyTo 'not-the-instruction')
     Assert-True (@(Get-AgentMailStatus -Channel c5)[0].OpenTask) 'A result for another id must not close the task.'
-    [void](Send-AgentMail -Channel c5 -From worker -To master -Kind result -Text 'done' -ReplyTo $i.Id)
+    [void](Send-AgentMail -Channel c5 -From agent -To orchestrator -Kind result -Text 'done' -ReplyTo $i.Id)
     Assert-True (-not @(Get-AgentMailStatus -Channel c5)[0].OpenTask) 'The result for the instruction must close the task.'
-    [void](Send-AgentMail -Channel c5 -From master -To worker -Kind instruction -Text 'again')
-    [void](Send-AgentMail -Channel c5 -From master -To worker -Kind stop)
+    [void](Send-AgentMail -Channel c5 -From orchestrator -To agent -Kind instruction -Text 'again')
+    [void](Send-AgentMail -Channel c5 -From orchestrator -To agent -Kind stop)
     Assert-True (-not @(Get-AgentMailStatus -Channel c5)[0].OpenTask) 'A stop must close the open task.'
-    $dirRow = @(Get-AgentMailStatus -Channel c5)[0].Directions | Where-Object { $_.From -eq 'master' }
+    $dirRow = @(Get-AgentMailStatus -Channel c5)[0].Directions | Where-Object { $_.From -eq 'orchestrator' }
     Assert-True ($dirRow.MessagesWaiting -ge 1 -and $null -ne $dirRow.OldestWaitingAgeMs) 'Status must show waiting messages and the oldest age.'
 
     # ---- privacy: no text in the log, private folder ----
     $secret = 'SECRET-MARKER-' + [guid]::NewGuid().ToString('N')
-    [void](Send-AgentMail -Channel c6 -From master -To worker -Kind instruction -Text $secret)
-    [void](Receive-AgentMail -Channel c6 -As worker -Peer master -WaitSeconds 5)
+    [void](Send-AgentMail -Channel c6 -From orchestrator -To agent -Kind instruction -Text $secret)
+    [void](Receive-AgentMail -Channel c6 -As agent -Peer orchestrator -WaitSeconds 5)
     $logText = [IO.File]::ReadAllText((Get-AgentMailChannelPaths -Channel c6).Log)
     Assert-True (($logText -match '"event":"send"') -and ($logText -match '"event":"claim"') -and ($logText -match '"length"') -and ($logText -notmatch '"hash"')) 'The log must record send and claim with ids and lengths and no hash.'
     Assert-True ($logText -notmatch 'SECRET-MARKER') 'The log must never contain message text.'
@@ -164,40 +164,40 @@ try {
     Assert-True (-not (Test-Path -LiteralPath $oldFile)) 'A message older than 10 minutes must be deleted.'
 
     # ---- scripts: output format, exit codes, JSON ----
-    $s1 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'master', '-To', 'worker', '-Kind', 'instruction', '-Text', 'via script')
+    $s1 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'instruction', '-Text', 'via script')
     Assert-True ($s1.Code -eq 0 -and $s1.Out -match 'MAIL SENT: id=' -and $s1.Out -match 'receipt only') "Send script output: $($s1.Out)"
-    $s2 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'master', '-To', 'worker', '-Kind', 'answer', '-Text', 'x')
+    $s2 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'answer', '-Text', 'x')
     Assert-True ($s2.Code -eq 2 -and $s2.Out -match 'MAIL NOT SENT: NeedsReplyTo') "A refused send must exit 2: $($s2.Out)"
-    $s3 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'master', '-To', 'worker', '-Kind', 'stop', '-AsJson')
+    $s3 = Invoke-Script $sendScript @('-Channel', 'c8', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'stop', '-AsJson')
     Assert-True ($s3.Code -eq 0 -and (($s3.Out.Trim() | ConvertFrom-Json).Sent -eq $true)) "Send -AsJson must print JSON: $($s3.Out)"
-    $r1 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '5')
-    Assert-True ($r1.Out -match 'MAIL id=\w+ kind=instruction from=master' -and $r1.Out -match 'via script' -and $r1.Out -match 'MAIL STOP: master ended') "Receive script output: $($r1.Out)"
-    $r2 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '1')
+    $r1 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '5')
+    Assert-True ($r1.Out -match 'MAIL id=\w+ kind=instruction from=orchestrator' -and $r1.Out -match 'via script' -and $r1.Out -match 'MAIL STOP: orchestrator ended') "Receive script output: $($r1.Out)"
+    $r2 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '1')
     Assert-True ($r2.Out -match 'MAIL TIMEOUT: no message in 1 s') "Receive timeout output: $($r2.Out)"
-    $r3 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '1')
+    $r3 = Invoke-Script $recvScript @('-Channel', 'c8', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '1')
     Assert-True ($r3.Out -match 'MAIL STOP-LISTENING' -and $r3.Out -match 'tell your person') "Two timeouts in a row must say to stop and tell the person: $($r3.Out)"
     $st = Invoke-Script $statusScript @('-Channel', 'c5')
-    Assert-True ($st.Code -eq 0 -and $st.Out -match 'CHANNEL c5' -and $st.Out -match 'master -> worker') "Status script output: $($st.Out)"
+    Assert-True ($st.Code -eq 0 -and $st.Out -match 'CHANNEL c5' -and $st.Out -match 'orchestrator -> agent') "Status script output: $($st.Out)"
     $stj = Invoke-Script $statusScript @('-AsJson')
     $parsed = $stj.Out.Trim() | ConvertFrom-Json
     $channelCount = 0; foreach ($row in $parsed) { $channelCount++ }   # ConvertFrom-Json returns one array object in Windows PowerShell 5.1
     Assert-True ($channelCount -ge 5) "Status -AsJson must list the channels (got $channelCount): $($stj.Out)"
-    $b = Invoke-Script $bootScript @('-Channel', 'job9', '-As', 'worker', '-Peer', 'master')
-    Assert-True ($b.Out -match "channel 'job9'" -and $b.Out -match 'you are ''worker''' -and $b.Out -match 'every 60 s' -and $b.Out -match 'approval' -and $b.Out -match 'Receive-AgentMail.ps1') "Bootstrap text: $($b.Out)"
+    $b = Invoke-Script $bootScript @('-Channel', 'job9', '-As', 'agent', '-Peer', 'orchestrator')
+    Assert-True ($b.Out -match "channel 'job9'" -and $b.Out -match 'you are ''agent''' -and $b.Out -match 'every 60 s' -and $b.Out -match 'approval' -and $b.Out -match 'Receive-AgentMail.ps1') "Bootstrap text: $($b.Out)"
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $env:AGENTMAIL_ROOT 'job9'))) 'The bootstrap script must create nothing.'
-    $bad = Invoke-Script $bootScript @('-Channel', 'Bad Name', '-As', 'worker', '-Peer', 'master')
+    $bad = Invoke-Script $bootScript @('-Channel', 'Bad Name', '-As', 'agent', '-Peer', 'orchestrator')
     Assert-True ($bad.Code -ne 0) 'An invalid channel name must fail.'
     Assert-True ($b.Out -match 'within what your person asked') 'The bootstrap must tie instructions to what the person asked.'
-    $noParam = Invoke-Script $bootScript @('-Channel', 'job9', '-As', 'worker', '-Peer', 'master', '-HeartbeatSeconds', '120')
+    $noParam = Invoke-Script $bootScript @('-Channel', 'job9', '-As', 'agent', '-Peer', 'orchestrator', '-HeartbeatSeconds', '120')
     Assert-True ($noParam.Code -ne 0) 'The bootstrap must not accept a heartbeat setting (the overdue check assumes 60 s).'
 
     # ---- audit fixes ----
     # Expired messages are deleted by a receive, even when nobody sends in that direction.
-    [void](Send-AgentMail -Channel c10 -From master -To worker -Kind instruction -Text 'stale instruction')
-    $d10 = Get-AgentMailDirectionPaths -Channel c10 -From master -To worker
+    [void](Send-AgentMail -Channel c10 -From orchestrator -To agent -Kind instruction -Text 'stale instruction')
+    $d10 = Get-AgentMailDirectionPaths -Channel c10 -From orchestrator -To agent
     $stale = @([IO.Directory]::GetFiles($d10.Inbox, '*.msg'))[0]
     [IO.File]::SetLastWriteTime($stale, (Get-Date).AddMinutes(-11))
-    $g10 = Receive-AgentMail -Channel c10 -As worker -Peer master -WaitSeconds 1
+    $g10 = Receive-AgentMail -Channel c10 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($g10.ExitReason -eq 'timeout' -and @($g10.Messages).Count -eq 0 -and -not (Test-Path -LiteralPath $stale)) 'A receive must delete a message older than 10 minutes and not deliver it.'
 
     # An existing folder with an inherited (open) access list is made private on use.
@@ -207,58 +207,58 @@ try {
     Assert-True ($r11.Sent -and (Test-AgentMailPrivateAcl -Path $open.Dir)) "An existing folder must be made private when it is ours: $($r11.Reason)"
 
     # Withdraw vs claim: a message taken during the wait is not reported as withdrawn.
-    [void](Send-AgentMail -Channel c12 -From master -To worker -Kind status -Text 'prime')
-    $d12 = Get-AgentMailDirectionPaths -Channel c12 -From master -To worker
-    [void](Receive-AgentMail -Channel c12 -As worker -Peer master -WaitSeconds 2)
+    [void](Send-AgentMail -Channel c12 -From orchestrator -To agent -Kind status -Text 'prime')
+    $d12 = Get-AgentMailDirectionPaths -Channel c12 -From orchestrator -To agent
+    [void](Receive-AgentMail -Channel c12 -As agent -Peer orchestrator -WaitSeconds 2)
     $ps = [powershell]::Create()
     [void]$ps.AddScript({ param($inbox, $claimed) Start-Sleep -Milliseconds 300; foreach ($f in [IO.Directory]::GetFiles($inbox, '*.msg')) { [IO.File]::Move($f, (Join-Path $claimed ([IO.Path]::GetFileName($f)))) } }).AddArgument($d12.Inbox).AddArgument($d12.Claimed)
     $async = $ps.BeginInvoke()
-    $race = Send-AgentMail -Channel c12 -From master -To worker -Kind instruction -Text 'taken meanwhile' -WaitAckMs 1500 -WithdrawIfUnclaimed
+    $race = Send-AgentMail -Channel c12 -From orchestrator -To agent -Kind instruction -Text 'taken meanwhile' -WaitAckMs 1500 -WithdrawIfUnclaimed
     [void]$ps.EndInvoke($async); $ps.Dispose()
     Assert-True ($race.Sent -and $race.Delivered -eq $false -and $race.Reason -match '^NotClaimedYet') "A message claimed during the wait must not be reported as withdrawn: $($race.Reason)"
 
     # A withdrawn message leaves no open task and no last-message record; an earlier task is kept.
-    $first13 = Send-AgentMail -Channel c13 -From master -To worker -Kind instruction -Text 'first'
-    [void](Receive-AgentMail -Channel c13 -As worker -Peer master -WaitSeconds 2)
-    $w13 = Send-AgentMail -Channel c13 -From master -To worker -Kind instruction -Text 'second' -WaitAckMs 400 -WithdrawIfUnclaimed
+    $first13 = Send-AgentMail -Channel c13 -From orchestrator -To agent -Kind instruction -Text 'first'
+    [void](Receive-AgentMail -Channel c13 -As agent -Peer orchestrator -WaitSeconds 2)
+    $w13 = Send-AgentMail -Channel c13 -From orchestrator -To agent -Kind instruction -Text 'second' -WaitAckMs 400 -WithdrawIfUnclaimed
     $task13 = Read-AgentMailJson -Path (Get-AgentMailChannelPaths -Channel c13).Task
-    $last13 = Read-AgentMailJson -Path (Get-AgentMailDirectionPaths -Channel c13 -From master -To worker).Last
+    $last13 = Read-AgentMailJson -Path (Get-AgentMailDirectionPaths -Channel c13 -From orchestrator -To agent).Last
     Assert-True ((-not $w13.Sent) -and $task13.instructionId -eq $first13.Id -and $last13.id -eq $first13.Id) 'A withdrawn instruction must put back the earlier task and last-message records.'
-    $w14 = Send-AgentMail -Channel c14 -From master -To worker -Kind instruction -Text 'never received' -WaitAckMs 400 -WithdrawIfUnclaimed
-    Assert-True ((-not $w14.Sent) -and -not @(Get-AgentMailStatus -Channel c14)[0].OpenTask -and -not (Test-Path -LiteralPath (Get-AgentMailDirectionPaths -Channel c14 -From master -To worker).Last)) 'A withdrawn first instruction must leave no open task and no last-message record.'
+    $w14 = Send-AgentMail -Channel c14 -From orchestrator -To agent -Kind instruction -Text 'never received' -WaitAckMs 400 -WithdrawIfUnclaimed
+    Assert-True ((-not $w14.Sent) -and -not @(Get-AgentMailStatus -Channel c14)[0].OpenTask -and -not (Test-Path -LiteralPath (Get-AgentMailDirectionPaths -Channel c14 -From orchestrator -To agent).Last)) 'A withdrawn first instruction must leave no open task and no last-message record.'
 
     # stop is never refused for a full inbox (channel 'full' holds 20 messages).
     $stopFull = Send-AgentMail -Channel full -From a -To b -Kind stop
     Assert-True ($stopFull.Sent) "A stop must be accepted even when the inbox is full: $($stopFull.Reason)"
 
     # Only one receiver per direction; the refused one must not remove the live one's listener file.
-    [void](Send-AgentMail -Channel c15 -From master -To worker -Kind status -Text 'prime')
-    [void](Receive-AgentMail -Channel c15 -As worker -Peer master -WaitSeconds 2)
-    $rx15 = Start-Receiver 'c15' 'worker' 'master' 30 'rx15'
-    Assert-True (Wait-Live 'c15' 'master' 'worker') 'The first receiver must become live.'
-    $second = Receive-AgentMail -Channel c15 -As worker -Peer master -WaitSeconds 2
+    [void](Send-AgentMail -Channel c15 -From orchestrator -To agent -Kind status -Text 'prime')
+    [void](Receive-AgentMail -Channel c15 -As agent -Peer orchestrator -WaitSeconds 2)
+    $rx15 = Start-Receiver 'c15' 'agent' 'orchestrator' 30 'rx15'
+    Assert-True (Wait-Live 'c15' 'orchestrator' 'agent') 'The first receiver must become live.'
+    $second = Receive-AgentMail -Channel c15 -As agent -Peer orchestrator -WaitSeconds 2
     Assert-True ($second.ExitReason -eq 'refused' -and $second.Reason -match '^ListenerAlreadyActive') "A second receiver must be refused: $($second.Reason)"
-    $secondScript = Invoke-Script $recvScript @('-Channel', 'c15', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '1')
+    $secondScript = Invoke-Script $recvScript @('-Channel', 'c15', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '1')
     Assert-True ($secondScript.Code -eq 2 -and $secondScript.Out -match 'MAIL NOT LISTENING') "The script must refuse a second receiver with exit 2: $($secondScript.Out)"
-    Assert-True ((Get-AgentMailListenerState -Paths (Get-AgentMailDirectionPaths -Channel c15 -From master -To worker)).Live) 'A refused receiver must not remove the live listener.'
-    [void](Send-AgentMail -Channel c15 -From master -To worker -Kind stop)
+    Assert-True ((Get-AgentMailListenerState -Paths (Get-AgentMailDirectionPaths -Channel c15 -From orchestrator -To agent)).Live) 'A refused receiver must not remove the live listener.'
+    [void](Send-AgentMail -Channel c15 -From orchestrator -To agent -Kind stop)
     [void]$rx15.Process.WaitForExit(15000)
-    Assert-True ((Get-Content -LiteralPath $rx15.OutFile -Raw) -match 'MAIL STOP: master ended') 'The first receiver must still get the stop.'
+    Assert-True ((Get-Content -LiteralPath $rx15.OutFile -Raw) -match 'MAIL STOP: orchestrator ended') 'The first receiver must still get the stop.'
 
     # Timeout window: a second receive that starts too long after the first timeout does not count it.
-    $d16 = Initialize-AgentMailDirection -Channel c16 -From master -To worker
+    $d16 = Initialize-AgentMailDirection -Channel c16 -From orchestrator -To agent
     Write-AgentMailJson -Path $d16.Exit -Value ([ordered]@{ reason = 'timeout'; atMs = ((Get-MailNowMs) - 126000); timeoutsInARow = 1 })
-    $late = Receive-AgentMail -Channel c16 -As worker -Peer master -WaitSeconds 1
+    $late = Receive-AgentMail -Channel c16 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($late.TimeoutsInARow -eq 1 -and -not $late.ShouldStop) 'A timeout older than the wait plus 120 s must not count as the previous one.'
     Write-AgentMailJson -Path $d16.Exit -Value ([ordered]@{ reason = 'timeout'; atMs = ((Get-MailNowMs) - 111000); timeoutsInARow = 1 })
-    $soon = Receive-AgentMail -Channel c16 -As worker -Peer master -WaitSeconds 1
+    $soon = Receive-AgentMail -Channel c16 -As agent -Peer orchestrator -WaitSeconds 1
     Assert-True ($soon.TimeoutsInARow -eq 2 -and $soon.ShouldStop) 'A timeout inside the wait plus 120 s must count as the previous one.'
 
     # Text through the scripts: plain ASCII, an apostrophe and an accented letter arrive exactly (double quotes and characters
     # outside the console code page do not survive a Windows PowerShell 5.1 command line; the docs say so).
     $okText = 'plain ' + "it's" + ' caf' + [char]0x00E9
-    [void](Invoke-Script $sendScript @('-Channel', 'c17', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-Text', $okText))
-    $js = Invoke-Script $recvScript @('-Channel', 'c17', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '2', '-AsJson')
+    [void](Invoke-Script $sendScript @('-Channel', 'c17', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'status', '-Text', $okText))
+    $js = Invoke-Script $recvScript @('-Channel', 'c17', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '2', '-AsJson')
     $jsObj = $js.Out.Trim() | ConvertFrom-Json
     Assert-True ([string]$jsObj.Messages[0].text -ceq $okText) "Text with an apostrophe and an accented letter must survive the Send and Receive scripts: $($js.Out)"
 
@@ -266,32 +266,32 @@ try {
     $tf = Join-Path $base 'msg.txt'
     $quoted = 'say "hi" ' + [char]0x2192 + ' caf' + [char]0x00E9
     [IO.File]::WriteAllText($tf, $quoted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
-    $t1 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf)
+    $t1 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'status', '-TextFile', $tf)
     Assert-True ($t1.Code -eq 0 -and $t1.Out -match 'MAIL SENT') "TextFile send must succeed: $($t1.Out)"
     Assert-True (Test-Path -LiteralPath $tf) 'The script must not delete the text file.'
-    $t1r = Receive-AgentMail -Channel c18 -As worker -Peer master -WaitSeconds 5
+    $t1r = Receive-AgentMail -Channel c18 -As agent -Peer orchestrator -WaitSeconds 5
     Assert-True ([string]$t1r.Messages[0].text -ceq $quoted) 'TextFile text must arrive exactly (quotes, arrow, accent; one trailing line break removed).'
-    $t2 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf, '-Text', 'x')
+    $t2 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'status', '-TextFile', $tf, '-Text', 'x')
     Assert-True ($t2.Code -eq 2 -and $t2.Out -match 'MAIL NOT SENT: TextAndTextFile') "Both -Text and -TextFile must be refused: $($t2.Out)"
-    $t3 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', (Join-Path $base 'nope.txt'))
+    $t3 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'status', '-TextFile', (Join-Path $base 'nope.txt'))
     Assert-True ($t3.Code -eq 2 -and $t3.Out -match 'MAIL NOT SENT: TextFileMissing') "A missing file must be refused: $($t3.Out)"
     [IO.File]::WriteAllText($tf, ('x' * 8001), (New-Object System.Text.UTF8Encoding($false)))
-    $t4 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf)
+    $t4 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'status', '-TextFile', $tf)
     Assert-True ($t4.Code -eq 2 -and $t4.Out -match 'MAIL NOT SENT: TooLong') "An over-long file text must be refused: $($t4.Out)"
     [IO.File]::Delete($tf)
 
     # ---- summary timeline: metadata only, marks, JSON, watch, last N, nothing written ----
     $secret = 'MARKER-' + [guid]::NewGuid().ToString('N')
-    $i1 = Send-AgentMail -Channel c19 -From master -To worker -Kind instruction -Text ($secret + ' do it')
-    [void](Receive-AgentMail -Channel c19 -As worker -Peer master -WaitSeconds 5)
-    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind status -Text ($secret + ' started') -ReplyTo $i1.Id)
-    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind question -Text ($secret + ' which?'))
-    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind blocker -Text ($secret + ' stuck'))
+    $i1 = Send-AgentMail -Channel c19 -From orchestrator -To agent -Kind instruction -Text ($secret + ' do it')
+    [void](Receive-AgentMail -Channel c19 -As agent -Peer orchestrator -WaitSeconds 5)
+    [void](Send-AgentMail -Channel c19 -From agent -To orchestrator -Kind status -Text ($secret + ' started') -ReplyTo $i1.Id)
+    [void](Send-AgentMail -Channel c19 -From agent -To orchestrator -Kind question -Text ($secret + ' which?'))
+    [void](Send-AgentMail -Channel c19 -From agent -To orchestrator -Kind blocker -Text ($secret + ' stuck'))
     $summaryScript = Join-Path $skill 'Get-AgentMailSummary.ps1'
     $sm = Invoke-Script $summaryScript @('-Channel', 'c19')
-    Assert-True ($sm.Code -eq 0 -and $sm.Out -match 'CHANNEL c19 \(master <-> worker\)') "Summary header: $($sm.Out)"
-    Assert-True ($sm.Out -match 'master -> worker\s+instruction\s+id ' + $i1.Id) "Summary must list the instruction: $($sm.Out)"
-    Assert-True ($sm.Out -match 'worker received instruction id ' + $i1.Id) "Summary must show the receiver taking it: $($sm.Out)"
+    Assert-True ($sm.Code -eq 0 -and $sm.Out -match 'CHANNEL c19 \(orchestrator <-> agent\)') "Summary header: $($sm.Out)"
+    Assert-True ($sm.Out -match 'orchestrator -> agent\s+instruction\s+id ' + $i1.Id) "Summary must list the instruction: $($sm.Out)"
+    Assert-True ($sm.Out -match 'agent received instruction id ' + $i1.Id) "Summary must show the receiver taking it: $($sm.Out)"
     Assert-True ($sm.Out -match ('status\s+id \w+\s+\d+ chars\s+reply to ' + $i1.Id)) "Summary must show the reply id: $($sm.Out)"
     Assert-True ($sm.Out -match 'asks a question' -and $sm.Out -match 'BLOCKED') "Summary must mark a question and a blocker: $($sm.Out)"
     Assert-True ($sm.Out -match 'NOW: task open') "Summary must end with the open-task state: $($sm.Out)"
@@ -308,13 +308,19 @@ try {
     $logText = [IO.File]::ReadAllText((Get-AgentMailChannelPaths -Channel c19).Log)
     Assert-True ($logText -match '"replyTo":"' + $i1.Id) 'The log must record the reply id.'
     Assert-True ($logText -notmatch 'MARKER-') 'The log must still never hold message text.'
-    $boot = Invoke-Script $bootScript @('-Channel', 'c19', '-As', 'worker', '-Peer', 'master')
-    Assert-True ($boot.Out -match 'Keep your person informed') "The bootstrap must carry the narration rule: $($boot.Out)"
+    $boot = Invoke-Script $bootScript @('-Channel', 'c19', '-As', 'agent', '-Peer', 'orchestrator')
+    Assert-True ($boot.Out -match 'Keep your person informed' -and $boot.Out -match "'From Orchestrator: <text>'" -and $boot.Out -match "'To Orchestrator: <text>'") "The bootstrap must carry the To and From line rule with the peer's label: $($boot.Out)"
+    Assert-True ((Get-AgentMailLabel 'agent') -ceq 'Agent' -and (Get-AgentMailLabel 'orchestrator') -ceq 'Orchestrator' -and (Get-AgentMailLabel 'a') -ceq 'A') 'The label must be the name with a capital first letter.'
+    $lineSend = Invoke-Script $sendScript @('-Channel', 'c20', '-From', 'orchestrator', '-To', 'agent', '-Kind', 'instruction', '-Text', 'label test')
+    Assert-True ($lineSend.Out -match 'In your chat write: To Agent: <the text>') "Send must end with the To line to write: $($lineSend.Out)"
+    $lineRecv = Invoke-Script $recvScript @('-Channel', 'c20', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '5')
+    Assert-True ($lineRecv.Out -match 'In your chat write each as: From Orchestrator: <the text>') "Receive must end with the From line to write: $($lineRecv.Out)"
+
 
     # ---- idle channel cleanup (24 h), by a fresh process ----
     $dirIdle = Initialize-AgentMailDirection -Channel idle -From a -To b
     foreach ($f in @(Get-ChildItem -LiteralPath (Get-AgentMailChannelPaths -Channel idle).Dir -Recurse -Force)) { $f.LastWriteTime = (Get-Date).AddHours(-30) }
-    $cl = Invoke-Script $recvScript @('-Channel', 'c9', '-As', 'worker', '-Peer', 'master', '-WaitSeconds', '1')
+    $cl = Invoke-Script $recvScript @('-Channel', 'c9', '-As', 'agent', '-Peer', 'orchestrator', '-WaitSeconds', '1')
     Assert-True (-not (Test-Path -LiteralPath (Get-AgentMailChannelPaths -Channel idle).Dir)) 'A channel with no activity for 24 hours must be deleted.'
     Assert-True (Test-Path -LiteralPath (Get-AgentMailChannelPaths -Channel c8).Dir) 'An active channel must not be deleted.'
 }

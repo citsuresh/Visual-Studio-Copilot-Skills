@@ -30,7 +30,7 @@
     Print the result object as JSON.
 
 .EXAMPLE
-    .\Receive-AgentMail.ps1 -Channel job1 -As worker -Peer master
+    .\Receive-AgentMail.ps1 -Channel job1 -As agent -Peer orchestrator
 
 Modifies: writes its listener file and acks under <temp>\AgentMail\<channel> only; deletes the messages it reads.
 #>
@@ -60,6 +60,6 @@ switch ($result.ExitReason) {
         if ($result.ShouldStop) { Write-Output "MAIL STOP-LISTENING: no message in two waits in a row ($($result.TimeoutsInARow) timeouts). Do not run this command again; tell your person that $Peer did not write." }
         else { Write-Output "MAIL TIMEOUT: no message in $WaitSeconds s. Run this same command again to keep listening." }
     }
-    default { Write-Output "MAIL RECEIVED: $(@($result.Messages).Count) message(s). Act on them, report with Send-AgentMail.ps1, then listen again." }
+    default { Write-Output "MAIL RECEIVED: $(@($result.Messages).Count) message(s). In your chat write each as: From $(Get-AgentMailLabel $Peer): <the text>. Then act on them, report with Send-AgentMail.ps1, then listen again." }
 }
 exit 0

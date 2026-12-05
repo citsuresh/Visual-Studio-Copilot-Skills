@@ -3,8 +3,8 @@
     Read-only status of agent-mailbox channels: both directions, messages waiting, listeners, last message, and an Overdue flag.
 
 .DESCRIPTION
-    Use it to find a forgotten channel, or to decide whether a worker's report is overdue before reading its chat.
-    Overdue is true when a task is open (an instruction without its result) and nothing at all has come from the worker for more
+    Use it to find a forgotten channel, or to decide whether an agent's report is overdue before reading its chat.
+    Overdue is true when a task is open (an instruction without its result) and nothing at all has come from the agent for more
     than -ExpectEverySeconds. Reads only; it never prints message text. See ..\references\protocol.md.
 
 .PARAMETER Channel

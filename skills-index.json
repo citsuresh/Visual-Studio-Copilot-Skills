@@ -2,8 +2,8 @@
   "schema": 1,
   "skills": {
     "agent-mailbox": {
-      "version": 3,
-      "whatsNew": "Adds Get-AgentMailSummary.ps1, a read-only timeline (with a live -Watch view) of what was sent and received, and a narration rule so each agent tells its own person what it sent and received."
+      "version": 4,
+      "whatsNew": "Uses orchestrator and agent as the example roles and shows every message to the person as To and From lines in each chat."
     },
     "agent-orchestrator": {
       "version": 49,

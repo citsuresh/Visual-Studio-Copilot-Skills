@@ -34,7 +34,7 @@
     Print the result object as JSON.
 
 .EXAMPLE
-    .\Send-AgentMail.ps1 -Channel job1 -From master -To worker -Kind instruction -Text 'Run phase 1, report status.' -WaitAck 10
+    .\Send-AgentMail.ps1 -Channel job1 -From orchestrator -To agent -Kind instruction -Text 'Run phase 1, report status.' -WaitAck 10
 
 Modifies: writes message and bookkeeping files under <temp>\AgentMail\<channel> only.
 #>
@@ -68,7 +68,7 @@ if (-not $result) { $result = Send-AgentMail -Channel $Channel -From $From -To $
 if ($AsJson) { $result | ConvertTo-Json -Compress }
 elseif ($result.Sent) {
     $delivery = if ($null -eq $result.Delivered) { 'not waited for' } elseif ($result.Delivered) { "delivered in $($result.AckMs) ms" } else { 'not claimed yet' }
-    Write-Output "MAIL SENT: id=$($result.Id) kind=$Kind $From->$To ($delivery). A delivery ack is receipt only, not proof the other side acted."
+    Write-Output "MAIL SENT: id=$($result.Id) kind=$Kind $From->$To ($delivery). A delivery ack is receipt only, not proof the other side acted. In your chat write: To $(Get-AgentMailLabel $To): <the text>"
 }
 else { Write-Output "MAIL NOT SENT: $($result.Reason)" }
 if ($result.Sent) { exit 0 } else { exit 2 }

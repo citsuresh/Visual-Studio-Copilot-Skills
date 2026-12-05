@@ -25,8 +25,14 @@ function Get-MailNowMs { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(
 
 function Get-AgentMailRoot {
     if ($env:AGENTMAIL_ROOT) { return $env:AGENTMAIL_ROOT }
-    # Under the temp folder, not %LOCALAPPDATA%: a worker chat's terminal does not see new folders there.
+    # Under the temp folder, not %LOCALAPPDATA%: an agent chat's terminal does not see new folders there.
     return (Join-Path ([System.IO.Path]::GetTempPath()) 'AgentMail')
+}
+
+# The name shown to the person: the party name with a capital first letter (orchestrator -> Orchestrator).
+function Get-AgentMailLabel([string]$Name) {
+    if (-not $Name) { return $Name }
+    return $Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1)
 }
 
 function Test-AgentMailName {
@@ -386,7 +392,7 @@ function Receive-AgentMail {
 
 # ---- status ----
 # One row per channel: both directions, messages waiting, listener, last message, and the Overdue flag.
-# Overdue: a task is open (an instruction without its result) and nothing at all has come from the worker (the party that
+# Overdue: a task is open (an instruction without its result) and nothing at all has come from the agent (the party that
 # received the instruction) for more than $ExpectEverySeconds since the instruction or since its last message.
 function Get-AgentMailStatus {
     param([string]$Channel = '', [int]$ExpectEverySeconds = 120)
@@ -420,10 +426,10 @@ function Get-AgentMailStatus {
         $task = Read-AgentMailJson -Path $channelPaths.Task
         $overdue = $false; $silenceMs = $null
         if ($task) {
-            $worker = [string]$task.to
-            $fromWorker = @($directions | Where-Object { $_.From -ceq $worker })[0]
+            $agent = [string]$task.to
+            $fromAgent = @($directions | Where-Object { $_.From -ceq $agent })[0]
             $since = $now - [int64]$task.sentMs
-            if ($fromWorker -and $null -ne $fromWorker.LastMessageAgeMs) { $since = [Math]::Min($since, [int64]$fromWorker.LastMessageAgeMs) }
+            if ($fromAgent -and $null -ne $fromAgent.LastMessageAgeMs) { $since = [Math]::Min($since, [int64]$fromAgent.LastMessageAgeMs) }
             $silenceMs = $since
             $overdue = ($since -gt ($ExpectEverySeconds * 1000))
         }
