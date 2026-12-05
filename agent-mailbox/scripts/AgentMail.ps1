@@ -304,7 +304,7 @@ function Send-AgentMail {
             else { $result.Reason = 'NotClaimedYet: the message is queued; no receipt ack yet.' }
         }
     }
-    Write-AgentMailLog -Channel $Channel -Entry ([ordered]@{ event = 'send'; from = $From; to = $To; kind = $Kind; id = $id; length = $Text.Length; delivered = $result.Delivered; reason = ($result.Reason -split ':')[0] })
+    Write-AgentMailLog -Channel $Channel -Entry ([ordered]@{ event = 'send'; from = $From; to = $To; kind = $Kind; id = $id; replyTo = $ReplyTo; length = $Text.Length; delivered = $result.Delivered; reason = ($result.Reason -split ':')[0] })
     return $result
 }
 
@@ -378,7 +378,7 @@ function Receive-AgentMail {
     if ($result.ExitReason -ceq 'timeout') { $result.TimeoutsInARow = $priorTimeouts + 1; $result.ShouldStop = ($result.TimeoutsInARow -ge 2) }
     Set-AgentMailExit -Paths $paths -Reason $result.ExitReason -TimeoutsInARow $result.TimeoutsInARow
     foreach ($m in $result.Messages) {
-        Write-AgentMailLog -Channel $Channel -Entry ([ordered]@{ event = 'claim'; from = [string]$m.from; to = [string]$m.to; kind = [string]$m.kind; id = [string]$m.id; length = ([string]$m.text).Length })
+        Write-AgentMailLog -Channel $Channel -Entry ([ordered]@{ event = 'claim'; from = [string]$m.from; to = [string]$m.to; kind = [string]$m.kind; id = [string]$m.id; replyTo = [string]$m.replyTo; length = ([string]$m.text).Length })
     }
     Write-AgentMailLog -Channel $Channel -Entry ([ordered]@{ event = 'receive-end'; as = $As; peer = $Peer; reason = $result.ExitReason; count = @($result.Messages).Count; waitedMs = $result.WaitedMs })
     return $result

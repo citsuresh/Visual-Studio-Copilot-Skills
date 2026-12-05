@@ -35,7 +35,7 @@ version/changelog/index, SCRIPTS.md rows, links, personal data; `-RunTests` adds
 `scripts/agent/Test-CheckRepo.ps1` tests it against throw-away git fixtures.
 `scripts/agent/Test-SkillUnbumpedWarning.ps1` tests the generator's "changed but not bumped" warning (SKILL.md and references files).
 `agent-mailbox/` is a two-way file mailbox for any two agents: `scripts/AgentMail.ps1` (library), `Send-AgentMail.ps1`,
-`Receive-AgentMail.ps1`, `Get-AgentMailStatus.ps1` and `Get-AgentMailBootstrap.ps1`; the contract is `references/protocol.md` and
+`Receive-AgentMail.ps1`, `Get-AgentMailStatus.ps1`, `Get-AgentMailSummary.ps1` (text-free timeline, `-Watch`) and `Get-AgentMailBootstrap.ps1`; the contract is `references/protocol.md` and
 `scripts/agent/Test-AgentMail.ps1` tests it in a throw-away root.
 `vs-chat-history/scripts/Invoke-IdleChatRename.ps1` is the canonical bundled one-shot UI
 worker: waits for an approved final-message hash and stable idle before renaming a pinned

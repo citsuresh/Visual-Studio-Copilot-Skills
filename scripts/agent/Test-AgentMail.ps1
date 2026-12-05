@@ -280,6 +280,37 @@ try {
     Assert-True ($t4.Code -eq 2 -and $t4.Out -match 'MAIL NOT SENT: TooLong') "An over-long file text must be refused: $($t4.Out)"
     [IO.File]::Delete($tf)
 
+    # ---- summary timeline: metadata only, marks, JSON, watch, last N, nothing written ----
+    $secret = 'MARKER-' + [guid]::NewGuid().ToString('N')
+    $i1 = Send-AgentMail -Channel c19 -From master -To worker -Kind instruction -Text ($secret + ' do it')
+    [void](Receive-AgentMail -Channel c19 -As worker -Peer master -WaitSeconds 5)
+    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind status -Text ($secret + ' started') -ReplyTo $i1.Id)
+    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind question -Text ($secret + ' which?'))
+    [void](Send-AgentMail -Channel c19 -From worker -To master -Kind blocker -Text ($secret + ' stuck'))
+    $summaryScript = Join-Path $skill 'Get-AgentMailSummary.ps1'
+    $sm = Invoke-Script $summaryScript @('-Channel', 'c19')
+    Assert-True ($sm.Code -eq 0 -and $sm.Out -match 'CHANNEL c19 \(master <-> worker\)') "Summary header: $($sm.Out)"
+    Assert-True ($sm.Out -match 'master -> worker\s+instruction\s+id ' + $i1.Id) "Summary must list the instruction: $($sm.Out)"
+    Assert-True ($sm.Out -match 'worker received instruction id ' + $i1.Id) "Summary must show the receiver taking it: $($sm.Out)"
+    Assert-True ($sm.Out -match ('status\s+id \w+\s+\d+ chars\s+reply to ' + $i1.Id)) "Summary must show the reply id: $($sm.Out)"
+    Assert-True ($sm.Out -match 'asks a question' -and $sm.Out -match 'BLOCKED') "Summary must mark a question and a blocker: $($sm.Out)"
+    Assert-True ($sm.Out -match 'NOW: task open') "Summary must end with the open-task state: $($sm.Out)"
+    Assert-True ($sm.Out -notmatch 'MARKER-') 'The summary must never show message text.'
+    $smJson = Invoke-Script $summaryScript @('-Channel', 'c19', '-AsJson')
+    $smObj = $smJson.Out.Trim() | ConvertFrom-Json
+    Assert-True ($smJson.Out -notmatch 'MARKER-' -and (@($smObj | ForEach-Object { $_.Channel }) -contains 'c19')) "Summary -AsJson must be valid and text-free: $($smJson.Out)"
+    $smLast = Invoke-Script $summaryScript @('-Channel', 'c19', '-Last', '2')
+    Assert-True ((@($smLast.Out -split "`r?`n" | Where-Object { $_ -match '^  \d\d:\d\d:\d\d' }).Count) -eq 2) "-Last 2 must show two event lines: $($smLast.Out)"
+    $smWatch = Invoke-Script $summaryScript @('-Channel', 'c19', '-Watch', '-MaxSeconds', '2', '-IntervalSeconds', '1')
+    Assert-True ($smWatch.Code -eq 0 -and $smWatch.Out -match 'Watching agent-mailbox' -and $smWatch.Out -match 'CHANNEL c19') "Summary -Watch must draw and end by itself: $($smWatch.Out)"
+    $smNone = Invoke-Script $summaryScript @('-Channel', 'nochannel')
+    Assert-True ($smNone.Out -match 'no channels') "Summary for an unknown channel: $($smNone.Out)"
+    $logText = [IO.File]::ReadAllText((Get-AgentMailChannelPaths -Channel c19).Log)
+    Assert-True ($logText -match '"replyTo":"' + $i1.Id) 'The log must record the reply id.'
+    Assert-True ($logText -notmatch 'MARKER-') 'The log must still never hold message text.'
+    $boot = Invoke-Script $bootScript @('-Channel', 'c19', '-As', 'worker', '-Peer', 'master')
+    Assert-True ($boot.Out -match 'Keep your person informed') "The bootstrap must carry the narration rule: $($boot.Out)"
+
     # ---- idle channel cleanup (24 h), by a fresh process ----
     $dirIdle = Initialize-AgentMailDirection -Channel idle -From a -To b
     foreach ($f in @(Get-ChildItem -LiteralPath (Get-AgentMailChannelPaths -Channel idle).Dir -Recurse -Force)) { $f.LastWriteTime = (Get-Date).AddHours(-30) }
@@ -293,4 +324,4 @@ finally {
     try { if (Test-Path -LiteralPath $base) { Get-ChildItem -LiteralPath $base -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; [IO.Directory]::Delete($base, $true) } } catch { }
     $ErrorActionPreference = $saved
 }
-Write-Host "PASS: $script:assertions assertions; agent-mailbox round trips both ways with exact text, orders messages, refuses third parties and over-limit or malformed sends, acks receipt, stops, times out (two in a row stop the listener), tells a live listener from a stale one, tracks open tasks and the overdue flag, keeps message text out of the log, keeps the folder private, expires old messages (also on receive) and idle channels, makes an existing folder private, withdraws atomically, refuses a second receiver, never refuses a stop, counts timeouts inside the stated window, and sends text exactly from a file with -TextFile. Scripts print the documented lines. Temp folder removed."
+Write-Host "PASS: $script:assertions assertions; agent-mailbox round trips both ways with exact text, orders messages, refuses third parties and over-limit or malformed sends, acks receipt, stops, times out (two in a row stop the listener), tells a live listener from a stale one, tracks open tasks and the overdue flag, keeps message text out of the log, keeps the folder private, expires old messages (also on receive) and idle channels, makes an existing folder private, withdraws atomically, refuses a second receiver, never refuses a stop, counts timeouts inside the stated window, sends text exactly from a file with -TextFile, and shows a text-free timeline of events (also live) with the narration rule in the bootstrap. Scripts print the documented lines. Temp folder removed."

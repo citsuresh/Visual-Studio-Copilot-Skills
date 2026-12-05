@@ -102,6 +102,17 @@ The worker pushes its own reports; the coordinator does not poll the chat to lea
 Two heartbeats exist and mean different things: the **listener heartbeat** (section 2) says the receiving process is alive; the
 **`heartbeat` message** says the worker is still doing its task.
 
+## 6a. Showing the person what is going on
+
+- **Narration (a rule for each agent).** After each message it sends or receives, an agent writes one plain sentence in its own
+  chat: who sent what kind of message and what it asks or reports, with no secrets and no long quotes. The text then lives only in
+  the chat window, where it already is. The bootstrap text carries the rule. Whether an agent obeys it is not enforced.
+- **Timeline (`Get-AgentMailSummary.ps1`, read-only).** Built only from `events.jsonl` (and its rotated `.1`): per event the time,
+  sender, receiver, kind, id, length, the id it replies to, whether the receiver took it, waiting or withdrawn, and when a receiver
+  started or stopped listening; then a NOW line from the same data as `Get-AgentMailStatus.ps1`. A `question` and a `blocker` are
+  marked. `-Watch` redraws when the events or the status change (the silence counter alone does not trigger a redraw);
+  `-MaxSeconds` ends it. The log gained the reply id (an id, never text) for this. It writes nothing and never shows message text.
+
 ## 7. Failure and recovery
 
 - A mailbox cannot wake an idle chat. If no listener is alive and nothing arrives, the worker may be idle, stopped or never started

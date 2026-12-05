@@ -5,7 +5,7 @@ description: 'Two-way file mailbox for two agents on the same machine and Window
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 2`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
+- `CURRENT_SKILL_VERSION = 3`. Compare against the source-of-truth copy at `<skills repo>\agent-mailbox\SKILL.md`.
 - Changelog: `references\changelog.md`.
 
 # agent-mailbox
@@ -28,7 +28,19 @@ privacy rules. This file is the short version.
 .\Send-AgentMail.ps1 ... -TextFile <path>     # text from a UTF-8 file instead of -Text: exact quotes and characters, nothing on the command line
 .\Receive-AgentMail.ps1 -Channel <c> -As <me> -Peer <peer> [-WaitSeconds 120]   # prints messages, MAIL TIMEOUT or MAIL STOP
 .\Get-AgentMailStatus.ps1 [-Channel <c>] [-ExpectEverySeconds 120]              # both directions, listeners, Overdue flag
+.\Get-AgentMailSummary.ps1 [-Channel <c>] [-Last 40] [-Watch]                    # timeline of what was sent and received, no text
 ```
+
+## Telling the person what is going on
+
+The person sees two chats and the mailbox between them. Two things keep them informed without showing message text on disk:
+
+- **Narration.** After each message an agent sends or receives, it writes one plain sentence in its own chat (who sent what kind of
+  message and what it asks or reports; no secrets, no long quotes). The bootstrap text carries this rule to the worker.
+- **Timeline.** `Get-AgentMailSummary.ps1` prints one line per event (sender, receiver, kind, id, length, reply-to, taken or waiting,
+  listener started or stopped) and a NOW line (open task, overdue, messages waiting, who listens). Questions and blockers are
+  marked. `-Watch` keeps it open in a terminal tab and redraws when something changes. It reads only the log, which never holds
+  text, so it shows what happened, not what was said.
 
 ## Rules
 
