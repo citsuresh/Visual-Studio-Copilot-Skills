@@ -2,8 +2,8 @@
   "schema": 1,
   "skills": {
     "agent-mailbox": {
-      "version": 1,
-      "whatsNew": "Adds a two-way mailbox for any two agents on one machine."
+      "version": 2,
+      "whatsNew": "Adds -TextFile to Send-AgentMail.ps1 so text with double quotes or non-ASCII characters arrives exactly and stays off the command line."
     },
     "agent-orchestrator": {
       "version": 49,

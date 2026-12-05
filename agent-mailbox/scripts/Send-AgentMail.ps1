@@ -19,8 +19,13 @@
     instruction, question, answer, status, blocker, result, heartbeat or stop.
 .PARAMETER Text
     The message text, at most 8000 characters (may be empty for stop and heartbeat).
+.PARAMETER TextFile
+    Read the message text from this UTF-8 file instead of -Text (not both). Keeps the text off the command line, so double quotes
+    and characters outside the console code page arrive exactly. One trailing line break is removed. The file is the caller's: this
+    script never deletes it, so delete it yourself after sending, and do not put it where other users can read it.
 .PARAMETER ReplyTo
-    The id of the message this answers. Required for an answer; use the instruction id for its result.
+    The id of the message this answers. Required for an answer; use the instruction id for its result (a result closes the open
+    task only when it carries that id).
 .PARAMETER WaitAck
     Seconds to wait for the receipt ack (default 0: do not wait).
 .PARAMETER WithdrawIfUnclaimed
@@ -43,12 +48,23 @@ param(
     [string]$ReplyTo = '',
     [int]$WaitAck = 0,
     [switch]$WithdrawIfUnclaimed,
-    [switch]$AsJson
+    [switch]$AsJson,
+    [string]$TextFile = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AgentMail.ps1')
 
-$result = Send-AgentMail -Channel $Channel -From $From -To $To -Kind $Kind -Text $Text -ReplyTo $ReplyTo -WaitAckMs ($WaitAck * 1000) -WithdrawIfUnclaimed:$WithdrawIfUnclaimed
+$result = $null
+if ($TextFile) {
+    if ($PSBoundParameters.ContainsKey('Text')) { $result = [pscustomobject]@{ Sent = $false; Reason = 'TextAndTextFile: give -Text or -TextFile, not both.' } }
+    else {
+        $full = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($TextFile)
+        if (-not [System.IO.File]::Exists($full)) { $result = [pscustomobject]@{ Sent = $false; Reason = 'TextFileMissing: the -TextFile path is not a file.' } }
+        elseif (([System.IO.FileInfo]$full).Length -gt 64000) { $result = [pscustomobject]@{ Sent = $false; Reason = 'TooLong: the -TextFile is larger than any message can be (8000 characters).' } }
+        else { $Text = [System.IO.File]::ReadAllText($full, (New-Object System.Text.UTF8Encoding($false))) -replace '\r?\n\z', '' }
+    }
+}
+if (-not $result) { $result = Send-AgentMail -Channel $Channel -From $From -To $To -Kind $Kind -Text $Text -ReplyTo $ReplyTo -WaitAckMs ($WaitAck * 1000) -WithdrawIfUnclaimed:$WithdrawIfUnclaimed }
 if ($AsJson) { $result | ConvertTo-Json -Compress }
 elseif ($result.Sent) {
     $delivery = if ($null -eq $result.Delivered) { 'not waited for' } elseif ($result.Delivered) { "delivered in $($result.AckMs) ms" } else { 'not claimed yet' }

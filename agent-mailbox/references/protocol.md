@@ -137,7 +137,7 @@ Two heartbeats exist and mean different things: the **listener heartbeat** (sect
 - Known limit: text given with `-Text` is on the command line of the sending process, where process-creation auditing or an EDR may
   record it. Keep sensitive content out of mailbox messages. Passing text on a command line from Windows PowerShell 5.1 also changes
   it (verified): double quotes are dropped and characters outside the console code page (for example an arrow) are replaced.
-  Write messages as plain text with single quotes or none. The library keeps text exact; the limit is the command line. The folder is checked on every use and refused (`NotPrivate`) when its
+  Write messages as plain text with single quotes or none, or use `-TextFile <path>` (UTF-8, one trailing line break removed; not together with `-Text`), which reads the text from a file: nothing is on the command line and the text arrives exactly. The script never deletes that file, so the caller deletes it. The library keeps text exact; the limit is the command line. A `result` closes the open task only when it carries `-ReplyTo` with the instruction id. The folder is checked on every use and refused (`NotPrivate`) when its
   access list is not the current user and the system and cannot be made so.
 
 ## 10. Relationship to agent-orchestrator

@@ -262,6 +262,24 @@ try {
     $jsObj = $js.Out.Trim() | ConvertFrom-Json
     Assert-True ([string]$jsObj.Messages[0].text -ceq $okText) "Text with an apostrophe and an accented letter must survive the Send and Receive scripts: $($js.Out)"
 
+    # -TextFile: exact text with double quotes and a non-code-page character; refusals; the file is left alone
+    $tf = Join-Path $base 'msg.txt'
+    $quoted = 'say "hi" ' + [char]0x2192 + ' caf' + [char]0x00E9
+    [IO.File]::WriteAllText($tf, $quoted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $t1 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf)
+    Assert-True ($t1.Code -eq 0 -and $t1.Out -match 'MAIL SENT') "TextFile send must succeed: $($t1.Out)"
+    Assert-True (Test-Path -LiteralPath $tf) 'The script must not delete the text file.'
+    $t1r = Receive-AgentMail -Channel c18 -As worker -Peer master -WaitSeconds 5
+    Assert-True ([string]$t1r.Messages[0].text -ceq $quoted) 'TextFile text must arrive exactly (quotes, arrow, accent; one trailing line break removed).'
+    $t2 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf, '-Text', 'x')
+    Assert-True ($t2.Code -eq 2 -and $t2.Out -match 'MAIL NOT SENT: TextAndTextFile') "Both -Text and -TextFile must be refused: $($t2.Out)"
+    $t3 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', (Join-Path $base 'nope.txt'))
+    Assert-True ($t3.Code -eq 2 -and $t3.Out -match 'MAIL NOT SENT: TextFileMissing') "A missing file must be refused: $($t3.Out)"
+    [IO.File]::WriteAllText($tf, ('x' * 8001), (New-Object System.Text.UTF8Encoding($false)))
+    $t4 = Invoke-Script $sendScript @('-Channel', 'c18', '-From', 'master', '-To', 'worker', '-Kind', 'status', '-TextFile', $tf)
+    Assert-True ($t4.Code -eq 2 -and $t4.Out -match 'MAIL NOT SENT: TooLong') "An over-long file text must be refused: $($t4.Out)"
+    [IO.File]::Delete($tf)
+
     # ---- idle channel cleanup (24 h), by a fresh process ----
     $dirIdle = Initialize-AgentMailDirection -Channel idle -From a -To b
     foreach ($f in @(Get-ChildItem -LiteralPath (Get-AgentMailChannelPaths -Channel idle).Dir -Recurse -Force)) { $f.LastWriteTime = (Get-Date).AddHours(-30) }
@@ -275,4 +293,4 @@ finally {
     try { if (Test-Path -LiteralPath $base) { Get-ChildItem -LiteralPath $base -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; [IO.Directory]::Delete($base, $true) } } catch { }
     $ErrorActionPreference = $saved
 }
-Write-Host "PASS: $script:assertions assertions; agent-mailbox round trips both ways with exact text, orders messages, refuses third parties and over-limit or malformed sends, acks receipt, stops, times out (two in a row stop the listener), tells a live listener from a stale one, tracks open tasks and the overdue flag, keeps message text out of the log, keeps the folder private, expires old messages (also on receive) and idle channels, makes an existing folder private, withdraws atomically, refuses a second receiver, never refuses a stop, and counts timeouts inside the stated window. Scripts print the documented lines. Temp folder removed."
+Write-Host "PASS: $script:assertions assertions; agent-mailbox round trips both ways with exact text, orders messages, refuses third parties and over-limit or malformed sends, acks receipt, stops, times out (two in a row stop the listener), tells a live listener from a stale one, tracks open tasks and the overdue flag, keeps message text out of the log, keeps the folder private, expires old messages (also on receive) and idle channels, makes an existing folder private, withdraws atomically, refuses a second receiver, never refuses a stop, counts timeouts inside the stated window, and sends text exactly from a file with -TextFile. Scripts print the documented lines. Temp folder removed."
