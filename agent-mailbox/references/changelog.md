@@ -1,0 +1,5 @@
+# agent-mailbox changelog
+
+One entry per version bump, never delete earlier entries. The version number in SKILL.md (CURRENT_SKILL_VERSION) must have an entry here: its first sentence becomes whatsNew in skills-index.json. Add new entries at the top.
+
+- v1 - Adds a two-way mailbox for any two agents on one machine. Per-direction folders, eight message kinds with a reply id, receipt acks, fixed listening deadlines, an open-task and overdue flag, no message text or hash in the log, an atomic withdraw, one receiver per direction and a private-folder check on every use; four scripts, a library and a 77-assertion offline test.

@@ -1,6 +1,10 @@
 {
   "schema": 1,
   "skills": {
+    "agent-mailbox": {
+      "version": 1,
+      "whatsNew": "Adds a two-way mailbox for any two agents on one machine."
+    },
     "agent-orchestrator": {
       "version": 49,
       "whatsNew": "Moves this changelog out of SKILL.md into references/changelog.md so the skill is shorter to load."
