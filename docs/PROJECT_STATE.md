@@ -37,7 +37,7 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   model menu; applies from the NEXT reply; rules live in the user's GLOBAL `~/.claude/CLAUDE.md`, this repo's `CLAUDE.md` holds only
   project-specific instructions).
 - Offline suites at last run: theme status 38, window theme 51, send-agent-message 75, input watcher 13, Claude sender 28, Claude
-  reader 23, mailbox 76, router 75, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups.
+  reader 23, mailbox 76, router 75, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 20.
 - Standing user rules: UI automation must never disturb a person typing; keep testing cheap (offline first, batch live runs);
   commit, push and install only when asked; model suggestions follow the global file; commit email for every clone here and under
   `~/.copilot/toolkits` is the person's own address set in each repo's local git config.
@@ -66,13 +66,13 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   them). `Test-ReadAloud.ps1` and `Test-WatcherProgress.ps1` run only via `-Command`.
 - Idea, not started: split `AgentCursor.ps1` into a library (no `param`) and a command-line script, so dot-sourcing it cannot reset
   the caller's variables; skip the idle check at theme Begin when the orchestrator already knows the worker is idle (about 10 s).
+- `scripts/Check-Repo.ps1` (self-check, run before a commit) reports 0 FAIL and 2 WARN: 18 legacy files with LF line endings (harmless, git sees no difference) and `Install-Skills.ps1` has non-ASCII text without a BOM. It is not wired into `.githooks`; the person decides.
 - Teams screen-share detection for the quiet wait is untested until the person can share a screen.
 - The Windows agent-activity limit: input sent by this machine's agents cannot be told from the person's input.
 - Carried forward from earlier sessions, not re-checked in this one: notification v2 enable/stop branches partly untested and no
   phone-reply bridge; TTS cases not run (NoVoice with ducking, PowerShell 7, a real chat triggering "enable tts"); hooks need
   `git config core.hooksPath .githooks` once per clone; the separate AgentDebugToolkit repo (old `Watch-CopilotChat.ps1` name,
-  list-windows flag message, an interactive-desktop test trait, two uncommitted graph doc files); an unrelated typo ("ersion")
-  in the 2026-11-13 entry of `docs/DESIGN_DECISIONS.md`; the 2026-11-13 secrets/personal-data review found nothing in the four
+  list-windows flag message, an interactive-desktop test trait, two uncommitted graph doc files); the 2026-11-13 secrets/personal-data review found nothing in the four
   repos (a username path remains only in the Bootstrap-generated `.github/copilot-instructions.md`).
 - This repo is docs-only: no code graph or Key Flows file is generated, and documentation changes need no application build;
   installer consistency and generated-index checks apply. The graph was not updated in this session's End Session (no solution

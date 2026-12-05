@@ -30,6 +30,9 @@ without UI calls or file writes. Neither establishes remote audible/foreground r
 argument-echo process and input read-back/send gating with mocks, without accessing any chat.
 `scripts/agent/Test-ReadCopilotReply.ps1` runs the transcript and reader scripts against a fake UI
 executable serving synthetic trees to test structural reply classification, without any chat.
+`scripts/Check-Repo.ps1` is the read-only self-check run before a commit (line endings, control characters, parse errors, skill
+version/changelog/index, SCRIPTS.md rows, links, personal data; `-RunTests` adds the offline suites) and
+`scripts/agent/Test-CheckRepo.ps1` tests it against throw-away git fixtures.
 `vs-chat-history/scripts/Invoke-IdleChatRename.ps1` is the canonical bundled one-shot UI
 worker: waits for an approved final-message hash and stable idle before renaming a pinned
 host/session, verifies clipboard/foreground/title/save/reopen and writes private timed facts.

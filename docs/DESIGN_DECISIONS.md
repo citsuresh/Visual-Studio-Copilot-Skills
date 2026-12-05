@@ -103,7 +103,7 @@ rejected as above.
 PowerShell 7; whether a later chat obeys "enable tts" in practice.
 ## 2026-11-13 — A generated skills index makes the update check cheap; warn-only hooks keep it current
 
-**Decision:** The repo root holds skills-index.json (per skill: ersion and a one-line whatsNew).
+**Decision:** The repo root holds skills-index.json (per skill: version and a one-line whatsNew).
 scripts/Update-SkillsIndex.ps1 generates it from each SKILL.md: the version from
 `CURRENT_SKILL_VERSION` and the first sentence of that version's changelog entry. Each skill's
 Step 0 reads its own entry from the clone's copy and from `git show "@{u}:skills-index.json"` (about
@@ -640,3 +640,11 @@ State: one entry per window in `%LOCALAPPDATA%\AgentUi\theme-state.json`, writte
 Bugs only the real run showed (the simulated menu could not): the idle check passed `-QuietSeconds 2` to a watcher that requires at least 5 (read as "not idle", so every switch was skipped); dot-sourcing `AgentCursor.ps1` reset this script's `$Restore` because that file has its own `param([switch]$Restore)` (a restore ran as a begin); a script block kept in a local variable was not visible after `New-VsOptionsUi` returned; a helper was lost when the layer was rewritten. Each failed safely (nothing changed, original kept). `Test-AgentWindowTheme.ps1` now has source checks for them. Lesson, same as the mailbox one: a mock UI proves the logic, not the contract with the real window or with a dot-sourced file.
 
 Evidence (one window, one machine): Light to Sunny Day, read back as Sunny Day, restored to Light, read back as Light; Begin about 14 s (mostly the idle check), the switch about 1 s, restore about 3 s. Not verified: Green Light itself (not installed there), several orchestrated windows, whether other open windows of the same installation change live.
+
+## 2026-12-05: scripts/Check-Repo.ps1, a self-check run before every commit
+
+Decision: one read-only script checks what went wrong by hand in this repo: line endings, control characters, parse errors, a version without its changelog line or index entry, malformed `docs/SCRIPTS.md` rows, broken relative links and personal data. It exits 1 on any FAIL and prints one actionable line per problem.
+
+Two judgement calls. (1) A line feed without a carriage return is a FAIL only in a file that is new or changed (git status); unchanged legacy files give one WARN line, because git normalises them and a repo-wide conversion is a change of its own. (2) The personal-data check stores nothing personal: it reads the Windows user name (4 or more characters, whole-word match) and the git e-mail addresses (local and global, public/example addresses skipped) from the machine at run time, plus a generic per-user profile path pattern, over every tracked text file. It also runs `scripts/Update-SkillsIndex.ps1 -Check` when that file exists, so a changelog reworded without a version bump is a FAIL. It does not run the suites unless `-RunTests` is given (slow). It did not replace `scripts/Update-SkillsIndex.ps1` or the hooks: it checks that the index is current, and the person decides whether to wire it into `.githooks`.
+
+First real run found a vertical tab (0x0B) in place of the "v" of "version" in the 2026-11-13 entry of this file, an escape bug (a bell character once landed in a skill file for the same reason); `docs/PROJECT_STATE.md` had called it a typo.
