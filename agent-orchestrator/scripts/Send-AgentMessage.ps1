@@ -410,7 +410,7 @@ $result.ElapsedMs = [int]$clock.ElapsedMilliseconds
 if ($WaitReply -and $result.Sent -and $result.Tier -eq 'Mailbox' -and -not $StopListening) {
     $replyClock = [Diagnostics.Stopwatch]::StartNew()
     $note = $null; $reply = $null
-    try { $reply = Wait-AgentReply -ChannelName $Channel -SinceMs $postedMs -TimeoutSeconds $ReplyTimeoutSeconds -InstructionId ([string]$result.MessageId) }
+    try { $reply = Wait-AgentReply -ChannelName $Channel -SinceMs $postedMs -TimeoutSeconds $ReplyTimeoutSeconds -InstructionId $(if ($Kind -ceq 'instruction') { [string]$result.MessageId } else { '' }) }
     catch { $note = "The agent's reply could not be read: $($_.Exception.Message)" }
     $found = [bool]($reply -and $reply.Found)
     if (-not $found -and -not $note) {

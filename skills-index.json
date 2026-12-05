@@ -6,8 +6,8 @@
       "whatsNew": "The timeline also shows route events that agent-orchestrator writes into a channel's log."
     },
     "agent-orchestrator": {
-      "version": 50,
-      "whatsNew": "Moves the mailbox onto the two-way agent-mailbox skill and removes the old one-way mailbox."
+      "version": 51,
+      "whatsNew": "Fixes -WaitReply after an answer: the agent's result was mislabelled as an earlier result."
     },
     "project-memory-management": {
       "version": 3,
