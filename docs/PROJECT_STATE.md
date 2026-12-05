@@ -67,6 +67,7 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   the caller's variables; skip the idle check at theme Begin when the orchestrator already knows the worker is idle (about 10 s).
 - `scripts/Check-Repo.ps1` (self-check, run before a commit) reports 0 FAIL and 2 WARN: 18 legacy files with LF line endings (harmless, git sees no difference) and `Install-Skills.ps1` has non-ASCII text without a BOM. It is not wired into `.githooks`; the person decides.
 - Teams screen-share detection for the quiet wait is untested until the person can share a screen.
+  The same detection would serve read-aloud: its meeting check (`Test-MeetingActive.ps1`) only sees an app holding the microphone, so a Teams screen share without the microphone is not detected and speech would still play. The UI senders (`Send-CopilotPrompt.ps1`, the conservative send, `Select-ChoicePromptOption.ps1`, `Send-ClaudePrompt.ps1`) would refuse to type on the same signal. The mailbox tier needs none. Plan: test a real share, then one shared "presenting or in a call" check for both.
 - The Windows agent-activity limit: input sent by this machine's agents cannot be told from the person's input.
 - Carried forward from earlier sessions, not re-checked in this one: notification v2 enable/stop branches partly untested and no
   phone-reply bridge; TTS cases not run (NoVoice with ducking, PowerShell 7, a real chat triggering "enable tts"); hooks need
