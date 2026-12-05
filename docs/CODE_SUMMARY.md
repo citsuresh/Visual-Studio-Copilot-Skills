@@ -33,6 +33,7 @@ executable serving synthetic trees to test structural reply classification, with
 `scripts/Check-Repo.ps1` is the read-only self-check run before a commit (line endings, control characters, parse errors, skill
 version/changelog/index, SCRIPTS.md rows, links, personal data; `-RunTests` adds the offline suites) and
 `scripts/agent/Test-CheckRepo.ps1` tests it against throw-away git fixtures.
+`scripts/agent/Test-SkillUnbumpedWarning.ps1` tests the generator's "changed but not bumped" warning (SKILL.md and references files).
 `vs-chat-history/scripts/Invoke-IdleChatRename.ps1` is the canonical bundled one-shot UI
 worker: waits for an approved final-message hash and stable idle before renaming a pinned
 host/session, verifies clipboard/foreground/title/save/reopen and writes private timed facts.

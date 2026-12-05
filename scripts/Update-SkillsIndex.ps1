@@ -122,34 +122,50 @@ $text = ($out -join "`r`n") + "`r`n"
 
 function ConvertTo-Lf([string]$s) { return $s.Replace("`r`n", "`n") }
 
+# Maps changed file names to the SKILL.md of their skill: the SKILL.md itself ($true) or a file under <skill>/references
+# other than changelog.md ($false: only the references changed). A reference file is skill content, so it needs a bump too.
+function Get-WatchedSkills([string[]]$Names) {
+    $map = [ordered]@{}
+    foreach ($n in $Names) {
+        if ($n -match '^([^/]+)/SKILL\.md$') { $map["$($Matches[1])/SKILL.md"] = $true }
+        elseif ($n -match '^([^/]+)/references/' -and $n -notmatch '/references/changelog\.md$') {
+            $key = "$($Matches[1])/SKILL.md"
+            if (-not $map.Contains($key)) { $map[$key] = $false }
+        }
+    }
+    return $map
+}
+
 $status = 'UpToDate'
 if (-not (Test-Path -LiteralPath $indexPath)) { $status = 'Missing' }
 elseif ((ConvertTo-Lf ([IO.File]::ReadAllText($indexPath))) -ne (ConvertTo-Lf $text)) { $status = 'OutOfDate' }
 
 if ($WarnUnbumped) {
-    $staged = @(git -C $RepoRoot diff --cached --name-only --diff-filter=AM 2>$null) | Where-Object { $_ -match '^[^/]+/SKILL\.md$' }
-    foreach ($p in $staged) {
+    $stagedNames = @(git -C $RepoRoot diff --cached --name-only --diff-filter=AM 2>$null)
+    $staged = Get-WatchedSkills $stagedNames
+    foreach ($p in $staged.Keys) {
         $newLines = @(git -C $RepoRoot show ":$p" 2>$null)
         $oldLines = @(git -C $RepoRoot show "HEAD:$p" 2>$null)
         if ($LASTEXITCODE -ne 0 -or $oldLines.Count -eq 0) { continue }
-        if (($newLines -join "`n") -eq ($oldLines -join "`n")) { continue }
+        if ($staged[$p] -and ($newLines -join "`n") -eq ($oldLines -join "`n")) { continue }
         $nv = Get-SkillVersion $newLines
         if ($null -ne $nv -and $nv -eq (Get-SkillVersion $oldLines)) {
-            Write-Host "WARNING: $p changed but CURRENT_SKILL_VERSION is still $nv. Bump it and add a changelog entry if the change affects behaviour; ignore this for wording-only edits."
+            Write-Host "WARNING: $p (or a file in its references folder) changed but CURRENT_SKILL_VERSION is still $nv. Bump it and add a changelog entry if the change affects behaviour; ignore this for wording-only edits."
         }
     }
 }
 
 if ($WarnUnbumpedFrom) {
-    $changed = @(git -C $RepoRoot diff --name-only --diff-filter=AM $WarnUnbumpedFrom $WarnUnbumpedTo 2>$null) | Where-Object { $_ -match '^[^/]+/SKILL\.md$' }
+    $changedNames = @(git -C $RepoRoot diff --name-only --diff-filter=AM $WarnUnbumpedFrom $WarnUnbumpedTo 2>$null)
     if ($LASTEXITCODE -eq 0) {
-        foreach ($p in $changed) {
+        $changed = Get-WatchedSkills $changedNames
+        foreach ($p in $changed.Keys) {
             $newLines = @(git -C $RepoRoot show "${WarnUnbumpedTo}:$p" 2>$null)
             $oldLines = @(git -C $RepoRoot show "${WarnUnbumpedFrom}:$p" 2>$null)
             if ($oldLines.Count -eq 0 -or $newLines.Count -eq 0) { continue }
             $nv = Get-SkillVersion $newLines
             if ($null -ne $nv -and $nv -eq (Get-SkillVersion $oldLines)) {
-                Write-Host "WARNING: $p changed in this push but CURRENT_SKILL_VERSION is still $nv. Bump it and add a changelog entry if the change affects behaviour; ignore this for wording-only edits."
+                Write-Host "WARNING: $p (or a file in its references folder) changed in this push but CURRENT_SKILL_VERSION is still $nv. Bump it and add a changelog entry if the change affects behaviour; ignore this for wording-only edits."
             }
         }
     }

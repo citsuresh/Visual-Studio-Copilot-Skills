@@ -670,3 +670,9 @@ How the tools follow: `scripts/Update-SkillsIndex.ps1` and `scripts/Check-Repo.p
 Also in v49: the stale sentence naming `tools/Watch-CopilotChat.ps1` ("old name, not renamed yet") now names `tools/Watch-CopilotChatV1.ps1`, the file in AgentDebugToolkit today.
 
 Not done yet: moving Steps 2 to 4 into `references/`. That changes what a weaker model sees first, so it needs its own decision. Also open: the pre-push "unbumped" warning compares `SKILL.md` only, so an edit that touches only `references/` would not trigger it.
+
+## 2026-12-05: the unbumped warning also watches references
+
+Decision: `Update-SkillsIndex.ps1 -WarnUnbumped` (staged) and `-WarnUnbumpedFrom` (the pre-push range) now warn when a file under `<skill>/references/` changed and `CURRENT_SKILL_VERSION` did not, not only when `SKILL.md` changed. `references/changelog.md` alone does not warn, because a changelog edit is wording. A skill with both `SKILL.md` and reference changes gets one warning.
+
+Why: with the changelog (and later step text) in `references/`, a behaviour change could ship with no warning at all. The warning stays a warning: the person decides, as for wording-only edits. No skill file changed, so there is no version bump. `scripts/agent/Test-SkillUnbumpedWarning.ps1` covers it with throw-away git repos (6 assertions).
