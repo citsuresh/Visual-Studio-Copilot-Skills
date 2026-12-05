@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 51`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 52`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -181,7 +181,7 @@ repository's name, and never send target chat text, code or diagnostics to the p
 
 ## Who may approve what
 
-Hardware and bench actions are the user's decision, never the supervisor's. Never answer a worker's request to run a test on a
+Hardware and bench actions are the user's decision, never the supervisor's. Never answer an agent's request to run a test on a
 bench, reset an endpoint, send to a radio or meter, or use any other hardware: forward the request to the user and wait. Never
 treat a lasting permission ("Always allow", "Allow in this session") as a hardware approval. An approval from an earlier chat or
 session is not reusable: ask again. The supervisor may answer routine questions and tool prompts only within what the user
@@ -572,10 +572,10 @@ Edit's `HelpText` property (empty while idle, `Ctrl+Enter to queue` while the ch
 not count as a draft. A suggested prompt that the person sees was not exposed to UIA in anything we read.
 
 **Limits and risks.**
-- Only the ACTIVE chat in the window exposes a `Prompt`, although many sessions are listed in the sidebar. A worker that is
+- Only the ACTIVE chat in the window exposes a `Prompt`, although many sessions are listed in the sidebar. An agent that is
   not the active chat cannot be reached without switching chats, which changes the person's view. Whether split view or a
   separate window exposes both inputs was not tested.
-- Text typed this way reaches the worker exactly like the person's own message; it cannot tell who typed it. The first
+- Text typed this way reaches the agent exactly like the person's own message; it cannot tell who typed it. The first
   message is therefore the person's delegation. Do not use it for anything the person did not ask for.
 - Claude's question cards (for example action buttons under a reply) are a different shape from Copilot ChoicePrompt cards.
   A typed answer worked on the other machine; answering by UIA was not tested.
@@ -597,7 +597,7 @@ heuristic startup detection is used.
 Before ending any turn that waits on background work, state the expected finish time (with time
 zone; label estimates), the watcher timeout/deadline, and the exact recovery check to run, including
 the retained shellId and artifact paths. Keep each individual tool wait under about two minutes;
-the tracked worker itself may run longer. When the user writes, answer their message first, then
+the tracked agent itself may run longer. When the user writes, answer their message first, then
 check fresh artifact timestamps (the current reply/footer against the launch time, git status in
 the target repository, and relevant file last-write times) before trusting Idle. A footer with no
 correlatable timestamp is not proof of freshness; reconcile the reply with current artifacts.
@@ -927,8 +927,8 @@ Run this when the orchestration session ends, including when it ends early or fa
    file (`Test-Path`), and every non-core `.ps1` in `scripts\` has an index line. Add a missing
    line for an unlisted learned script; report anything else and change nothing.
 3. **Restore the agent theme** of every window switched in this session: `Set-AgentWindowTheme.ps1 -Hwnd <h> -Restore`
-   (see "Agent theme for the target window"); report a failed restore to the person. Then **end mailbox mode:** for every worker started with `-Bootstrap`, run `Send-AgentMessage.ps1 -Hwnd <h> -StopListening`
-   (if it reports no live listener, the worker has already stopped or is between waits: check its chat once). Then
+   (see "Agent theme for the target window"); report a failed restore to the person. Then **end mailbox mode:** for every agent started with `-Bootstrap`, run `Send-AgentMessage.ps1 -Hwnd <h> -StopListening`
+   (if it reports no live listener, the agent has already stopped or is between waits: check its chat once). Then
    **clear the indicator:** `AgentCursor.ps1 -Session Stop`.
 4. Report in a few lines: scripts saved/updated, mismatches, proposals. Skip any part with
    nothing to say.

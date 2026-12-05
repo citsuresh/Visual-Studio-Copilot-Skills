@@ -165,6 +165,9 @@ Assert-True (-not $script:uiArgs[0].ContainsKey('Steer')) 'A worker that was tol
 Reset-Scenario; $script:ReListenWaitSeconds = 0; $script:stateQueue = New-Object 'System.Collections.Generic.Queue[object]'; $script:stateQueue.Enqueue((New-StateObject $false 'timeout' 2000)); $script:uiResults.Enqueue((New-Ui $true))
 $r = Invoke-AgentMessage -MessageText 'go'
 Assert-True ($r.Sent -and ($r.Attempts -join '|') -notmatch 'waited' -and $script:uiArgs[0].Steer -eq $true) 'With the wait turned off the UI sender runs at once, steering a chat that was listening.'
+Reset-Scenario; $script:stateQueue = New-Object 'System.Collections.Generic.Queue[object]'; $selfStop = New-StateObject $false 'timeout' 3000; $selfStop | Add-Member -NotePropertyName TimeoutsInARow -NotePropertyValue 2; $script:stateQueue.Enqueue($selfStop); $script:uiResults.Enqueue((New-Ui $true))
+$r = Invoke-AgentMessage -MessageText 'go'
+Assert-True ($r.Sent -and ($r.Attempts -join '|') -notmatch 'waited' -and -not $script:uiArgs[0].ContainsKey('Steer')) 'An agent that stopped itself after two timeouts is idle: no wait and a plain UI send, not a steer.'
 # ---- a worker waiting on an approval card is reported as such, not retried through the UI ----
 function Get-AgentLinkState { param($Channel) $script:calls.Add('state'); return $script:state }   # the plain mock again (the block above used a queue)
 Reset-Scenario; $script:state = [pscustomobject]@{ Registered = $true; Live = $true; Reason = 'Listening'; ListenerPid = 4; BeatAgeMs = 100; LastExitReason = $null; LastExitAgeMs = $null }

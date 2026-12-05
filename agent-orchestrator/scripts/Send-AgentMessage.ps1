@@ -228,7 +228,7 @@ function Get-AgentLinkState {
     $started = 0
     $info = Read-AgentMailJson -Path $paths.Listener
     if ($info -and $info.PSObject.Properties['startedMs']) { $started = [int64]$info.startedMs }
-    return [pscustomobject]@{ Registered = $s.Registered; Live = $s.Live; Reason = $s.Reason; ListenerPid = $s.ListenerPid; BeatAgeMs = $s.BeatAgeMs; ListenerStartedMs = $started; LastExitReason = $s.LastExitReason; LastExitAgeMs = $s.LastExitAgeMs }
+    return [pscustomobject]@{ Registered = $s.Registered; Live = $s.Live; Reason = $s.Reason; ListenerPid = $s.ListenerPid; BeatAgeMs = $s.BeatAgeMs; ListenerStartedMs = $started; LastExitReason = $s.LastExitReason; LastExitAgeMs = $s.LastExitAgeMs; TimeoutsInARow = $s.TimeoutsInARow }
 }
 
 # One message from the orchestrator to the agent. An unclaimed message is withdrawn so it cannot arrive later as a duplicate.
@@ -303,13 +303,15 @@ function Invoke-AgentMessage {
             $state = Get-AgentLinkState -Channel $script:ChannelName
             # A worker that has just taken a message is busy with it and listens again within seconds: wait for that
             # instead of typing into its chat. One that stopped, timed out long ago or never listened is not waited for.
-            if (-not $state.Live -and $ReListenWaitSeconds -gt 0 -and $state.LastExitReason -in 'message', 'timeout' -and $null -ne $state.LastExitAgeMs -and $state.LastExitAgeMs -lt 20000) {
+            # An agent that stopped itself after two timeouts in a row is idle, not busy: no wait, no steer.
+            $selfStopped = [bool]($state.LastExitReason -ceq 'timeout' -and $state.PSObject.Properties['TimeoutsInARow'] -and [int]$state.TimeoutsInARow -ge 2)
+            if (-not $state.Live -and -not $selfStopped -and $ReListenWaitSeconds -gt 0 -and $state.LastExitReason -in 'message', 'timeout' -and $null -ne $state.LastExitAgeMs -and $state.LastExitAgeMs -lt 20000) {
                 $wait = [Diagnostics.Stopwatch]::StartNew()
                 while (-not $state.Live -and $wait.Elapsed.TotalSeconds -lt $ReListenWaitSeconds) { Start-Sleep -Milliseconds 100; $state = Get-AgentLinkState -Channel $script:ChannelName }
                 $attempts.Add("Mailbox: waited $([int]$wait.ElapsedMilliseconds) ms for the worker to listen again ($(if ($state.Live) { 'it did' } else { 'it did not' }))")
             }
             # A chat that is listening, or has taken a message and not listened since, is busy: the UI tiers must steer it.
-            $registered = [bool]($state.Registered -or ($state.LastExitReason -in 'message', 'timeout' -and $null -ne $state.LastExitAgeMs -and $state.LastExitAgeMs -lt 600000))
+            $registered = [bool]($state.Registered -or (-not $selfStopped -and $state.LastExitReason -in 'message', 'timeout' -and $null -ne $state.LastExitAgeMs -and $state.LastExitAgeMs -lt 600000))
             if ($state.Live) {
                 $posted = if ($StopListening) { Send-AgentLinkMessage -Channel $script:ChannelName -Text '' -Kind stop -AckTimeoutMs ($AckTimeoutSeconds * 1000) }
                           else { Send-AgentLinkMessage -Channel $script:ChannelName -Text $MessageText -Kind $Kind -ReplyTo $ReplyTo -AckTimeoutMs ($AckTimeoutSeconds * 1000) }

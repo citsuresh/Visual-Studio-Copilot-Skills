@@ -36,8 +36,8 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   `-WaitReply` fix, read-aloud meeting check, and the model-switch rules (a session can switch its own model through the window's
   model menu; applies from the NEXT reply; rules live in the user's GLOBAL `~/.claude/CLAUDE.md`, this repo's `CLAUDE.md` holds only
   project-specific instructions).
-- Offline suites at last run: theme status 38, window theme 51, send-agent-message 87, input watcher 13, Claude sender 28, Claude
-  reader 23, router 87, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 23, unbumped warning 6, agent-mailbox 101.
+- Offline suites at last run: theme status 38, window theme 51, send-agent-message 88, input watcher 13, Claude sender 28, Claude
+  reader 23, router 88, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 23, unbumped warning 6, agent-mailbox 101.
 - Standing user rules: UI automation must never disturb a person typing; keep testing cheap (offline first, batch live runs);
   commit, push and install only when asked; model suggestions follow the global file; commit email for every clone here and under
   `~/.copilot/toolkits` is the person's own address set in each repo's local git config.
