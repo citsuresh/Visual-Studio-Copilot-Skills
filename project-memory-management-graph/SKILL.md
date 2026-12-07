@@ -25,7 +25,7 @@ itself gains/changes a workflow step (not just when GraphTools or project code c
 previously-set-up project can detect it's running against stale instructions and offer to
 re-sync — without the user having to remember or manually redo anything per project.
 
-- `CURRENT_SKILL_VERSION = 28`. Bump this integer whenever an edit to this SKILL.md file changes
+- `CURRENT_SKILL_VERSION = 29`. Bump this integer whenever an edit to this SKILL.md file changes
   what Initialize, Bootstrap, End Session, or Begin Session actually *do* in a way that a
   project set up under the old version would benefit from or require re-running one of them to
   pick up (e.g.: a new step is added/removed from Bootstrap, Initialize's generated prompt file
@@ -335,6 +335,9 @@ re-sync — without the user having to remember or manually redo anything per pr
   - v28 - Generated read-aloud pointers delegate ready-handoff timing to that skill instead of
     prescribing speech after replies; enabled push precedes enabled TTS and the ready handoff.
     Existing projects can rerun Bootstrap to replace the older pointer wording.
+  - v29 - Graph query guidance recognizes all owning projects of linked/shared source symbols
+    and explains that project listings match any owner while the legacy project field is only
+    the first owner.
 
 **Before finishing any edit to this file that changes what a workflow does: did you bump
 `CURRENT_SKILL_VERSION` and add a changelog entry above? If unsure, re-read the criteria above
@@ -544,6 +547,9 @@ general search tool:
 
 - Use `--list-symbols --project` first if the exact symbol ID isn't already known, to discover
   it before querying it directly.
+- A node may list several owning projects in `projects` when linked/shared source files are
+  compiled into multiple projects. `--list-symbols --project` matches any owner; the legacy
+  `project` field is only the first owner, not the complete ownership list.
 - Use the exact command templates shown above verbatim, substituting only the path/symbol/project
   values — do not guess at flag names or invent flags (e.g. there is no `--callers` flag; use
   `--symbol "<id>" --direction callers` instead; there is no `--filter` flag on `--list-symbols`,

@@ -14,8 +14,8 @@
       "whatsNew": "The skills repo clone is found through %USERPROFILE%\\.copilot\\skills-source.json instead of a fixed C:\\MyFiles\\Git path."
     },
     "project-memory-management-graph": {
-      "version": 28,
-      "whatsNew": "Generated read-aloud pointers delegate ready-handoff timing to that skill instead of prescribing speech after replies; enabled push precedes enabled TTS and the ready handoff."
+      "version": 29,
+      "whatsNew": "Graph query guidance recognizes all owning projects of linked/shared source symbols and explains that project listings match any owner while the legacy project field is only the first owner."
     },
     "push-notifications": {
       "version": 5,
