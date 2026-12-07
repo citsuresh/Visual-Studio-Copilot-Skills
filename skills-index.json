@@ -6,8 +6,8 @@
       "whatsNew": "The timeline also shows route events that agent-orchestrator writes into a channel's log."
     },
     "agent-orchestrator": {
-      "version": 52,
-      "whatsNew": "An agent that stopped itself after two timeouts in a row is no longer waited for or steered, so a send goes out at once."
+      "version": 53,
+      "whatsNew": "A bare decimal -Hwnd (for example 40768834) is now accepted by every script instead of being read as hex and reported as a missing window."
     },
     "project-memory-management": {
       "version": 3,

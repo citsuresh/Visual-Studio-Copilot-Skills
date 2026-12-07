@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 52`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 53`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -264,6 +264,9 @@ Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
 Confirm `Hwnd`, `Title`, and that the process is still alive. Hwnds can change if the target VS
 instance was restarted — never assume a previously-known hwnd is still valid; re-verify at the
 start of a new session or after any long gap.
+
+`-Hwnd` takes `0x` hex (as the scripts print it) or a bare decimal number such as the `MainWindowHandle` of a process; a bare number is decimal, never hex.
+A window title shows the current file and changes with the open document, so a `-TitleContains` substring can stop matching mid-session: prefer `-Hwnd`, or resolve the window again before each use.
 
 Prefer `--pid` when available. If you don't have a pid, use
 `list-windows --processName devenv --titleContains "Microsoft Visual Studio"` and confirm the
@@ -749,6 +752,9 @@ for example a long tool-call trace — use:
 .\Get-CopilotChatTranscript.ps1 -Hwnd <h> -AsText            # latest reply
 .\Get-CopilotChatTranscript.ps1 -Hwnd <h> -Last 0 -IncludeFooter  # every rendered message
 ```
+There is no `-Once` on the watchers. For one non-blocking read use `Get-CopilotChatTranscript.ps1 -Hwnd <h> -Last N` (add
+`-AsText` for text), or `Watch-CopilotChatV1.ps1` with a short `-TimeoutSeconds` for the state and prompt. Provisional,
+seen once: the V1 watcher did not show an MCP project-selection card; read the transcript for it.
 It reads `inspect`, not `read-visible-text`, because `read-visible-text` cuts each value at 2000
 characters (a Test-3 trace was truncated that way). The chat list is virtualized: only rendered
 messages are returned, so scroll the chat if an older one is missing.
@@ -797,7 +803,9 @@ landing while a card is still pending, `element-not-found`/`stale-context` error
    It clicks the exact `RadioButton` with a real mouse click, invokes `Submit`, and reads the
    `"User entered: ..."` echo (appended to the question text). `Success: true` means the echo
    names exactly the requested option; anything else is reported in `Error`, including
-   `Wrong option submitted`. It moves the mouse, so keep hands off while it runs.
+   `Wrong option submitted`. It moves the mouse, so keep hands off while it runs. Without `-Option` it only lists; there
+   is no list-only keyword. The script cannot type free text: answer a card that asks for free text with a normal prompt
+   from `Send-CopilotPrompt.ps1` (observed once, provisional).
 
    **Multi-question cards** show one question per page, with `Next question` instead of `Submit`
    until the last page; the watcher reports `MorePages: true`. Call the script once per page: on a
@@ -857,7 +865,8 @@ landing while a card is still pending, `element-not-found`/`stale-context` error
    agent reading its own installed skill files); for anything else — writes outside the target
    repo, network access, unexpected paths — stop and ask the user. Never pick a lasting
    permission (`always`, session- or solution-wide; refused unless `-AllowPersistent`) unless
-   the user asked for it. Don't type into the chat box to answer it.
+   the user asked for it. Don't type into the chat box to answer it. Provisional, seen once: `-Button "Allow this time"`
+   threw `ElementNotEnabled` right after the prompt appeared, apparently a timing race; watch again and retry once.
 
    "Always allow" and "Allow in this session" are not buttons: they are MenuItems in the "More
    confirmation options" dropdown (`ExtraActionsButton`). Use `-MenuItem '<exact name>'

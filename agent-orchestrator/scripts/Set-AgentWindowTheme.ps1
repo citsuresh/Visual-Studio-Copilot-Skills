@@ -85,6 +85,7 @@ param(
     [ValidateRange(0, 3600)][int]$MaxWaitSeconds = 120,
     [switch]$AsJson
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AgentTheme.ps1')
 $script:clock = [Diagnostics.Stopwatch]::StartNew()

@@ -158,6 +158,7 @@ param(
 
     [string]$ReplyTo = ''
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 $ErrorActionPreference = 'Stop'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 # The two-way mailbox is the agent-mailbox skill, installed beside this one (<skills>\agent-mailbox\scripts).

@@ -57,6 +57,7 @@ param(
     [string]$StateFile = (Join-Path $env:LOCALAPPDATA 'AgentUi\theme-state.json'),
     [switch]$AsJson
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 $ErrorActionPreference = 'Stop'
 
 # The logic (names, scan, preference, plan, stale state) is shared with Set-AgentWindowTheme.ps1; it is tested offline in

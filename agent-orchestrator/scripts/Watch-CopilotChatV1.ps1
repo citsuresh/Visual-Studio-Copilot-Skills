@@ -228,6 +228,7 @@ param(
 
     [string]$TitleContains
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 
 # The inherited DOTNET_ROOT from VS breaks agentdebug-ui.exe; always clear it.
 Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue

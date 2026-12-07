@@ -53,6 +53,7 @@ param(
 
     [switch]$AsJson
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient

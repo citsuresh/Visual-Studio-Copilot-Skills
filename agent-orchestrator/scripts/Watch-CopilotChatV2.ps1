@@ -215,6 +215,7 @@ param(
 
     [string]$ProgressFile
 )
+if ($Hwnd -match '^\d+$') { $Hwnd = '0x{0:X}' -f [int64]$Hwnd }  # a bare number is decimal; hex needs 0x
 
 $ErrorActionPreference = 'Stop'
 if (-not $Hwnd -and -not $TitleContains) { throw 'Pass -Hwnd or -TitleContains.' }

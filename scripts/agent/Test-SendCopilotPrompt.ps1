@@ -970,4 +970,14 @@ foreach ($script:steerCase in @('success', 'idle before paste', 'missing Steer',
         if ($script:steerCase -eq 'retry') { Assert-True ($result.Attempts -eq 2) 'Steer paste retry count changed.' }
     }
 }
+# ---- -Hwnd: a bare number is decimal, 0x is hex (a decimal handle was once read as hex and reported as "window gone") ----
+$hwndLine = 'if ($Hwnd -match ''^\d+$'') { $Hwnd = ''0x{0:X}'' -f [int64]$Hwnd }'
+foreach ($name in 'Get-AgentThemeStatus', 'Get-CopilotChatTranscript', 'Invoke-CopilotReview', 'Read-CopilotReply', 'Select-ChoicePromptOption', 'Send-AgentMessage', 'Send-ClaudePrompt', 'Send-CopilotPrompt', 'Set-AgentWindowTheme', 'Set-ChatScroll', 'Watch-CopilotChatV1', 'Watch-CopilotChatV2') {
+    $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "..\..\agent-orchestrator\scripts\$name.ps1"))
+    Assert-True ($text.Contains($hwndLine)) "$name must turn a bare decimal -Hwnd into 0x hex before it parses the handle."
+}
+foreach ($case in @(@('40768834', '0x26E1542'), @('0x26E1542', '0x26E1542'), @('26E1542', '26E1542'))) {
+    $Hwnd = $case[0]; Invoke-Expression $hwndLine
+    Assert-True ($Hwnd -ceq $case[1]) "A -Hwnd of $($case[0]) must become $($case[1]), not be read as hex."
+}
 Write-Output "PASS: $script:assertions assertions; native quoted-argument round trips, mocked read-back/send/steer gating, busy/button checks, draft refusal/rechecks, own-host refusal and caller switch forwarding; no chat or UI actions."
