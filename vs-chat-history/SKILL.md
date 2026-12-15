@@ -5,11 +5,16 @@ description: 'Search and read local Visual Studio Copilot Chat history through t
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 13`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 14`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v14 - Supports Visual Studio chat history schema 10 (schema 8 still works). Needs the
+    VsChatHistoryToolkit build that adds schema 10; other schema versions still stop with
+    `schema_mismatch`. Usage totals now carry `incomplete_requests` (requests with a missing
+    counter, never counted as zero), and the new `chathistory schema` command shows schema
+    metadata only.
   - v13 - Replaces experimental direct self-renaming with the bundled independent idle-handoff
     worker; other idle chats retain the direct UI route. Preserves CLI activity/force, restart
     and undo safeguards. Handles verified empty clipboards and checks foreground once before
@@ -163,6 +168,7 @@ names are `snake_case`. Every success has `ok`, `command`, `coverage` and `trunc
 | `chathistory files <id> [--limit N]` | files a chat edited or created | `recorded`, `files[]`: `file_path`, `tool_name` (`edit`/`create`), `turn_index`, `first_seen_at` |
 | `chathistory files --path <text> [--limit N]` | which chats touched a file whose path contains the text (ASCII case-insensitive) | `sessions[]`: session id, title, file count, last turn; newest first |
 | `chathistory usage-top [--from DATE] [--to DATE] [--by requests\|tokens\|aiu\|credits] [--limit N]` | rank chats by usage in a period (default by `nano_aiu`) | `sessions[]`: `session_id`, `title`, `requests`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `nano_aiu`, `last_at` |
+| `chathistory schema` | metadata-only schema diagnostic; works even when other commands fail with `schema_mismatch` (reads no chats, titles or messages) | `schema_version`, `user_version`, `tables[]` with `columns[]` (`name`, `type`, `not_null`, `primary_key`) |
 | `chathistory doctor` | read-only health report of the store (deletes nothing) | row and folder counts, rows without a folder, folders without a row, chats without turns or usage, the 10 largest event logs; counts are omitted (and `truncated` set) when the folder listing fails |
 | `chathistory events <id>` | what happened inside one chat, from its event log (never prints message text, tool arguments or paths) | `scan` (`complete`), `event_counts[]`, `tools[]`, `permission_kinds[]`, `skills[]`, `aborts`, `subagents_started`, `compaction_count`, `compactions[]` (prompt size before and after, trigger, limit), `shutdowns[]` (premium requests, `nano_aiu`, lines changed, context breakdown, per-model requests and cost) |
 | `chathistory rollup [--from DATE] [--to DATE] [--limit N]` | `events` combined across the most recent chats (default 20, max 100), read-only, 60 s and 512 MiB budget; limits apply when each scan starts | `chats_considered`, `chats_scanned`, `chats_skipped`, `chats_without_log`, `chats_with_incomplete_scan`, `chats_without_shutdown`, `event_counts[]`, `tools[]`, `skills[]`, `permission_kinds[]`, `aborts`, `subagents_started`, `compactions` (`count`, `by_trigger[]`, medians and max prompt size, median tokens removed), `shutdown_totals`, `top_chats_by_compactions[]` |
@@ -213,6 +219,13 @@ How to read results:
   quarter of chats have none), or the store has no usage table, or the table lacks a column the
   tool needs (`note` says whether the chat has no rows or the usage table is unavailable).
   Usage numbers are confidential in aggregate like the chats: report totals the user asked for.
+- **Incomplete counters (schema 10).** Schema 10 lets a request row lack token counts, duration or
+  turn index. Every usage totals object has `incomplete_requests`: how many of its requests miss a
+  counter. A sum covers only requests that have the counter, so when `incomplete_requests` is
+  greater than 0, say the figure is partial (a lower bound) and give the count; never present it
+  as complete and never treat a missing counter as 0. In `usage-breakdown`, `input_tokens` or
+  `output_tokens` is absent when no request has it: say "unavailable". Requests without a turn
+  index are in the totals but not in per-turn rows (`truncated` is true and `note` says how many).
 - **`cwd` can be a parent folder**, not the repository root; prefer `repository` and `branch`.
 
 ## Typical workflows
@@ -490,7 +503,7 @@ restart rules do not apply automatically to a native UI rename.
 | 0 | | success |
 | 1 | `usage` | bad arguments or nothing searchable (only punctuation); fix the call |
 | 2 | `not_found` | no such session row, a missing session folder or `workspace.yaml` (rename and undo), or nothing to undo; re-check the id with `sessions`/`search` |
-| 3 | `store_unavailable`, `schema_mismatch` | reading failed: database missing or cannot be opened, an unsupported schema version, or an unexpected `schema_version` table (zero or several rows, or a NULL version); report the message to the user, do not work around it |
+| 3 | `store_unavailable`, `schema_mismatch` | reading failed: database missing or cannot be opened, a history schema other than 8 or 10 (run `chathistory schema` for metadata only, and tell the user a newer toolkit is needed), or an unexpected `schema_version` table (zero or several rows, or a NULL version); report the message to the user, do not work around it |
 | 4 | `refused` | session looks active or recently used, a safety check failed, or undo target changed; report, do not use `--force` on your own |
 | 5 | `write_failed` | rename or undo could not be applied (for example the database write lock, the undo log or the file replace failed); the message says what state was left (usually nothing changed); report it |
 | 6 | `internal` | unexpected; report the message |

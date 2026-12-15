@@ -30,8 +30,8 @@
       "whatsNew": "The skills repo clone is found through %USERPROFILE%\\.copilot\\skills-source.json instead of a fixed C:\\MyFiles\\Git path."
     },
     "vs-chat-history": {
-      "version": 13,
-      "whatsNew": "Replaces experimental direct self-renaming with the bundled independent idle-handoff worker; other idle chats retain the direct UI route."
+      "version": 14,
+      "whatsNew": "Supports Visual Studio chat history schema 10 (schema 8 still works)."
     },
     "vs-copilot-chat-voice": {
       "version": 1,
