@@ -164,7 +164,7 @@ def rms_level(chunk):
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	parser.add_argument("--out", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="output folder (default: %USERPROFILE%\\.copilot\\live-chat)")
+	parser.add_argument("--out", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="output folder (default: %%USERPROFILE%%\\.copilot\\live-chat)")
 	parser.add_argument("--model", default=default_model(), help="existing Nemotron model folder (default: the extension setting)")
 	parser.add_argument("--worker", default=default_worker(), help="VsCopilotChatVoice.Nemotron.exe")
 	parser.add_argument("--device", default=None, help="input device index or name (default: system default)")
