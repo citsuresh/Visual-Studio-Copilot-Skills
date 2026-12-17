@@ -719,3 +719,12 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** A spoken instruction is never approval for a risky or irreversible action, because speech recognition can mishear.
 - **Rationale:** The person wanted to talk with the agent hands-free, see both sides as chat cards, and interrupt it like a person. Recognition reuses the Nemotron model of the VS Copilot Chat Voice extension, so nothing is sent off the machine.
 - **Not done on purpose:** replies are not resumed after an interruption, and `read-aloud` is not used for live chat (it speaks a summary at the end of a reply; live chat speaks each turn as it happens).
+
+## 2026-12-17 - live-chat v2: check setup first, open the window as a setup screen
+
+- **Decision:** `Start-LiveChat.ps1` opens the window first, then runs one preflight (Python, pythonw, tkinter, sound package, model, worker, microphone, speech output) that lists every missing item with its fix, and prints `LIVE CHAT STARTED` only after the new listener itself reports Listening. Missing requirements give exit code 5 and a red "Setup needed" state; nothing is installed without the person's approval.
+- **Decision:** The model is looked up in the VS Chat Voice setting, then in Visual Studio's Copilot model cache; the worker in the toolkit, then in installed Visual Studio extension folders (normal profiles before `*Exp`). Overrides: `-Model`, `-Worker`.
+- **Decision:** When the model or worker is missing, the hint says to update Visual Studio to the latest version. The person said Visual Studio provides them; the earliest supporting version is not confirmed, and the official download source is unknown, so nothing is downloaded.
+- **Rationale:** The first run on a new machine failed three times in a row (Python 3.14 argparse crash, missing sound package, worker not where expected) and the old starter reported success each time.
+- **Not done on purpose:** the window's minimize behaviour is unchanged; reusing already-installed models is a roadmap item.
+

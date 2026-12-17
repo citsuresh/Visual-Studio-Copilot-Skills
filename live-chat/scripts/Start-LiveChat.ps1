@@ -4,8 +4,12 @@ param(
 	[int]$MaxSeconds = 3600,
 	[double]$PauseSeconds = 2.0,
 	[string]$Owner = '',           # which chat owns the live chat (default: the git root, else the folder, the agent works in)
-	[switch]$CheckOnly             # only report whether it may start; starts nothing and changes nothing
+	[switch]$CheckOnly,            # validate setup without starting processes or writing files
+	[string]$Worker = '',
+	[string]$Model = '',
+	[ValidateRange(1, 600)][int]$StartupTimeoutSeconds = 200
 )
+$ErrorActionPreference = 'Stop'
 # Starts the live microphone listener and the floating chat pill (each only if it is not already running).
 # The pill remembers its position and the mic/voice mute states in pill-settings.json.
 $d = $PSScriptRoot  # the scripts; conversation files and settings live in the data folder of the repo
@@ -27,20 +31,81 @@ function Test-Running([string]$mutexName) {  # the listener and the window each 
 # Only one live chat can be active: there is one microphone, so two chats would hear the same words.
 $pointerFile = Join-Path $shared 'active.json'
 try { $active = Get-Content $pointerFile -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $active = $null }
-if ($active -and $active.dataFolder -and ($active.dataFolder -ne $data) -and (Test-Running 'Global\LiveChatListener')) {
+if ($active -and $active.dataFolder -and ($active.dataFolder -ne $data) -and ((Test-Running 'Global\LiveChatListener') -or (Test-Running 'Global\LiveChatPill'))) {
 	Write-Output "Live chat is already active for $($active.owner). Close it (the X on its window) before starting it here."
 	exit 3
 }
-if ($CheckOnly) { Write-Output "OK: live chat may start for $Owner, chat $Chat (data folder $data)."; exit 0 }
-New-Item -ItemType Directory $data, $shared -Force | Out-Null
-[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+function Set-StartupStatus([string]$State, [string]$Detail) {
+	[IO.File]::WriteAllText((Join-Path $data 'status.json'), (@{ state = $State; detail = $Detail; pid = $PID; updatedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+}
+function Test-SpeechOutput {
+	$command = @'
+try {
+ Add-Type -AssemblyName System.Speech
+ $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+ try {
+  if (@($voice.GetInstalledVoices() | Where-Object { $_.Enabled }).Count -eq 0) { throw 'No enabled Windows speech voice is installed.' }
+  $voice.SetOutputToDefaultAudioDevice()
+ } finally { $voice.Dispose() }
+} catch { Write-Output $_.Exception.Message; exit 5 }
+'@
+	$message = & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -Command $command | Out-String
+	return [pscustomobject]@{ Ready = $LASTEXITCODE -eq 0; Detail = $message.Trim() }
+}
+$pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pythonCommand) { Write-Output 'LIVE CHAT SETUP NEEDED: Install Python 3 with tkinter and add python to PATH.'; exit 5 }
+$pythonPath = & $pythonCommand.Source -c 'import sys; print(sys.executable)'
+if ($LASTEXITCODE -ne 0 -or -not $pythonPath) { Write-Output 'LIVE CHAT SETUP NEEDED: Python could not start. Install Python 3 and check its PATH or App Execution Alias.'; exit 5 }
+$python = "$pythonPath".Trim()
+$pythonw = Join-Path (Split-Path $python -Parent) 'pythonw.exe'
+if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) { Write-Output "LIVE CHAT SETUP NEEDED: pythonw.exe is missing beside $python. Repair that Python installation."; exit 5 }
+& $python -c 'import tkinter'
+if ($LASTEXITCODE -ne 0) { Write-Output 'LIVE CHAT SETUP NEEDED: Install the tkinter component for this Python installation.'; exit 5 }
+$listenerAlive = Test-Running 'Global\LiveChatListener'
+if (-not $CheckOnly) {
+	New-Item -ItemType Directory $data, $shared -Force | Out-Null
+	[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+	if (-not $listenerAlive) { Set-StartupStatus 'checking' 'Checking Python packages, the existing speech model and worker, microphone and speech output.' }
+	if (-not (Test-Running 'Global\LiveChatPill')) {
+		$pill = Start-Process $pythonw -ArgumentList "`"$d\live_chat_pill.py`" --dir `"$data`"" -PassThru
+		$pillDeadline = (Get-Date).AddSeconds(10)
+		while (-not (Test-Running 'Global\LiveChatPill') -and -not $pill.HasExited -and (Get-Date) -lt $pillDeadline) { Start-Sleep -Milliseconds 100; $pill.Refresh() }
+		if (-not (Test-Running 'Global\LiveChatPill')) { Write-Output "LIVE CHAT SETUP NEEDED: the conversation window could not open; see $(Join-Path $data 'pill-error.log')."; exit 5 }
+		Write-Output 'Pill started.'
+	} else { Write-Output 'Pill already running.' }
+}
+$checkArguments = @((Join-Path $d 'live_transcribe.py'), '--check-only')
+if ($Worker) { $checkArguments += @('--worker', $Worker) }
+if ($Model) { $checkArguments += @('--model', $Model) }
+$checkText = & $python @checkArguments | Out-String
+$checkExit = $LASTEXITCODE
+try { $setup = $checkText | ConvertFrom-Json } catch {
+	$detail = "Live chat preflight returned invalid output: $checkText. $($_.Exception.Message)"
+	if (-not $CheckOnly -and -not $listenerAlive) { Set-StartupStatus 'setup-problem' $detail }
+	Write-Output "LIVE CHAT SETUP NEEDED: $detail"
+	exit 5
+}
+$problems = @()
+if ($checkExit -ne 0 -or $setup.state -ne 'ready') {
+	$problems += if ($setup.detail) { $setup.detail } else { "Preflight failed (exit $checkExit): $checkText" }
+}
+$speech = Test-SpeechOutput
+if (-not $speech.Ready) { $problems += "Windows speech output is unavailable: $($speech.Detail). Check the default speaker and installed Windows speech voices." }
+if ($problems.Count -gt 0) {
+	$detail = $problems -join "`n"
+	if (-not $CheckOnly -and -not $listenerAlive) { Set-StartupStatus 'setup-problem' $detail }
+	Write-Output "LIVE CHAT SETUP NEEDED: $detail"
+	Write-Output 'Nothing was installed. Ask for approval before installing missing requirements, then rerun the check.'
+	exit 5
+}
+Write-Output "SETUP: model=$($setup.model) worker=$($setup.worker) microphone=$($setup.device)"
+if ($CheckOnly) { Write-Output "OK: live chat setup checks passed for $Owner, chat $Chat. Audio audibility and model loading are verified separately during startup."; exit 0 }
 $gitInfo = Join-Path $Owner '.git\info'
 if (Test-Path $gitInfo) {  # keep the live chat files out of git status without touching a tracked file
 	$exclude = Join-Path $gitInfo 'exclude'
 	$lines = if (Test-Path $exclude) { @(Get-Content $exclude) } else { @() }
 	if ($lines -notcontains '.live-chat/') { Add-Content $exclude '.live-chat/' }
 }
-$listenerAlive = Test-Running 'Global\LiveChatListener'
 # Each live chat gets a session id, written here and, by the agent, into the main chat reply, so the two histories can be matched.
 $sessionsFile = Join-Path $data 'sessions.jsonl'
 function Get-OpenSession {  # the last live chat session that has no end marker yet
@@ -54,43 +119,50 @@ function Get-OpenSession {  # the last live chat session that has no end marker 
 	return $open
 }
 if (-not $listenerAlive) {
-	$stamp = [DateTime]::UtcNow
-	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner; chat = $Chat }
-	[IO.File]::AppendAllText($sessionsFile, ($session | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
-	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner chat=$Chat"
-} else {
-	$open = Get-OpenSession
-	if ($open) { Write-Output "LIVE CHAT RUNNING id=$($open.id) since $($open.utc)" }
-}
-if (-not $listenerAlive) {
+	if (-not (Test-Running 'Global\LiveChatPill')) { Write-Output 'LIVE CHAT SETUP CANCELLED: the conversation window was closed.'; exit 5 }
 	if ($Clear) {  # nothing is deleted: the current conversation files are copied to archive\<time> before the listener empties them
 		$archive = Join-Path $data ('archive\' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
 		New-Item -ItemType Directory $archive -Force | Out-Null
 		foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt') { if (Test-Path (Join-Path $data $name)) { Copy-Item (Join-Path $data $name) $archive } }
 	}
-	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds"
+	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds --worker `"$($setup.worker)`" --model `"$($setup.model)`""
 	if (-not $Clear) { $arguments += ' --keep' }
-	$listener = Start-Process python -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $data 'listener.log')
+	$listener = Start-Process $python -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $data 'listener.log')
 	Write-Output 'Listener started.'
-	# Missing model, worker, sound package or microphone: the listener says so in status.json and exits; the chat still starts (replies can be shown and spoken), but the person must hear about it.
-	$deadline = (Get-Date).AddSeconds(12)
+	$deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
 	do {
 		Start-Sleep -Milliseconds 700
+		$listener.Refresh()
 		try { $status = Get-Content (Join-Path $data 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $status = $null }
-		$settled = $listener.HasExited -or ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed', 'loading-model', 'listening')
+		$windowClosed = -not (Test-Running 'Global\LiveChatPill')
+		$settled = $windowClosed -or $listener.HasExited -or ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed', 'listening')
 	} while (-not $settled -and (Get-Date) -lt $deadline)
-	if ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed') {
-		Write-Output "LIVE CHAT WARNING: the microphone input does not work: $($status.detail) The pill and spoken replies still work."
-	} elseif ($listener.HasExited) {
-		Write-Output "LIVE CHAT WARNING: the listener stopped at once (exit code $($listener.ExitCode)); see $(Join-Path $data 'listener.log'). The pill and spoken replies still work."
+	if ($windowClosed -or $listener.HasExited -or -not $status -or $status.pid -ne $listener.Id -or $status.state -ne 'listening') {
+		$detail = "Listener startup failed or timed out after $StartupTimeoutSeconds seconds; see $(Join-Path $data 'listener.log')."
+		if ($status -and $status.pid -eq $listener.Id -and $status.detail) { $detail = $status.detail }
+		if ($windowClosed) { $detail = 'The conversation window was closed before the listener became ready.' }
+		if (-not $listener.HasExited) {
+			Get-CimInstance Win32_Process -Filter "ParentProcessId = $($listener.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId }
+			Stop-Process -Id $listener.Id
+		}
+		Set-StartupStatus 'setup-problem' $detail
+		Write-Output "LIVE CHAT SETUP NEEDED: $detail"
+		exit 5
 	}
+	$stamp = [DateTime]::UtcNow
+	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner; chat = $Chat }
+	[IO.File]::AppendAllText($sessionsFile, ($session | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
+	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner chat=$Chat"
 } else { Write-Output 'Listener already running.' }
-$pillRunning = Test-Running 'Global\LiveChatPill'
-if (-not $pillRunning) {
-	Start-Sleep -Seconds 1
-	Start-Process pythonw -ArgumentList "`"$d\live_chat_pill.py`" --dir `"$data`""
-	Write-Output 'Pill started.'
-} else { Write-Output 'Pill already running.' }
+if ($listenerAlive) {
+	$status = Get-Content (Join-Path $data 'status.json') -Raw | ConvertFrom-Json
+	if ($status.state -ne 'listening' -or ([DateTime]::UtcNow - [DateTime]::Parse($status.updatedUtc).ToUniversalTime()).TotalSeconds -gt 10) {
+		Write-Output "LIVE CHAT NOT READY: existing listener state is $($status.state). No new listener was started."
+		exit 5
+	}
+	$open = Get-OpenSession
+	if ($open) { Write-Output "LIVE CHAT RUNNING id=$($open.id) since $($open.utc)" }
+}
 # The acknowledger answers "heard you" by itself when the person speaks while the agent is busy.
 $watcherRunning = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Watch-Acknowledge' }).Count -gt 0
 if (-not $watcherRunning) {

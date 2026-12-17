@@ -17,6 +17,7 @@ The worker accepts at most 300 s of audio per session, so a session is closed an
 import argparse
 import base64
 import ctypes
+import glob
 import json
 import os
 import queue
@@ -51,8 +52,11 @@ def atomic_write(path, text):
 		handle.write(text)
 
 
-def write_problem(out, detail):
+def write_problem(out, detail, check_only=False):
 	"""The listener cannot work here: say why in status.json (the pill shows it, Start-LiveChat.ps1 prints it) and return the exit code."""
+	if check_only:
+		print(json.dumps({"state": "setup-problem", "detail": detail}))
+		return 5
 	try:
 		os.makedirs(out, exist_ok=True)
 		atomic_write(os.path.join(out, "status.json"), json.dumps({"state": "setup-problem", "detail": detail, "pid": os.getpid(), "updatedUtc": utc_now()}, indent=1))
@@ -65,9 +69,14 @@ def write_problem(out, detail):
 def default_model():
 	settings = os.path.join(os.environ.get("LOCALAPPDATA", ""), "VsCopilotChatVoice", "Settings", "global.xml")
 	try:
-		return ET.parse(settings).getroot().attrib.get("nemotronModel") or ""
+		configured = ET.parse(settings).getroot().attrib.get("nemotronModel") or ""
 	except (OSError, ET.ParseError):
-		return ""
+		configured = ""
+	if configured and os.path.isdir(configured):
+		return configured
+	cache = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Copilot", "Models", "Microsoft")
+	candidates = [path for path in glob.glob(os.path.join(cache, "nemotron-speech-streaming-en-*", "v*")) if os.path.isdir(path)]
+	return max(candidates, key=os.path.getmtime) if candidates else ""
 
 
 def default_worker():
@@ -75,12 +84,16 @@ def default_worker():
 	try:
 		versions = sorted(os.listdir(bin_root), key=lambda v: [int(p) if p.isdigit() else 0 for p in v.split(".")], reverse=True)
 	except OSError:
-		return ""
+		versions = []
 	for version in versions:
 		candidate = os.path.join(bin_root, version, "Nemotron", "VsCopilotChatVoice.Nemotron.exe")
 		if os.path.isfile(candidate):
 			return candidate
-	return ""
+	extensions = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "VisualStudio")
+	candidates = [path for path in glob.glob(os.path.join(extensions, "*", "Extensions", "*", "Controller", "Nemotron", "VsCopilotChatVoice.Nemotron.exe")) if os.path.isfile(path)]
+	# Prefer a normal VS profile to an experimental profile, then the most recently installed worker.
+	candidates.sort(key=lambda path: (os.path.relpath(path, extensions).split(os.sep)[0].endswith("Exp"), -os.path.getmtime(path)))
+	return candidates[0] if candidates else ""
 
 
 def decode(payload):
@@ -175,36 +188,55 @@ def main():
 	parser.add_argument("--voice-peak", type=float, default=0.02, help="input peak (0..1) that counts as speech")
 	parser.add_argument("--keep", action="store_true", help="keep the existing conversation files instead of clearing them at start")
 	parser.add_argument("--print", action="store_true", dest="echo", help="also print live text to the console")
+	parser.add_argument("--check-only", action="store_true", help="check dependencies and resolve paths without starting, recording or writing files")
 	args = parser.parse_args()
-	# One listener per machine: there is one microphone. The mutex is released by Windows when this process ends, however it ends.
-	mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\LiveChatListener")
-	if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
-		print("Another live chat listener is already running; only one can be active.", file=sys.stderr)
-		return 4
+	def problem(detail):
+		return write_problem(args.out, detail, check_only=args.check_only)
 
+	problems = []
+	sd = None
 	try:
 		import sounddevice as sd
-	except Exception as error:
-		return write_problem(args.out, "The Python package sounddevice is missing or cannot be loaded (pip install sounddevice): " + str(error))
+	except (ImportError, OSError) as error:
+		problems.append("The Python package sounddevice is missing or cannot be loaded (python -m pip install sounddevice): " + str(error))
 	if args.list_devices:
+		if sd is None:
+			return problem("\n".join(problems))
 		for index, device in enumerate(sd.query_devices()):
 			if device["max_input_channels"] > 0:
 				print(index, device["name"], device["default_samplerate"])
 		print("default input:", sd.default.device[0])
 		return 0
 	if not args.model or not os.path.isdir(args.model):
-		return write_problem(args.out, "The Nemotron speech model folder was not found. Install the VS Copilot Chat Voice extension and its model, or pass --model.")
+		problems.append("The Nemotron speech model folder was not found in the extension settings or Visual Studio Copilot model cache. It is provided by Visual Studio: update Visual Studio to the latest version, or pass --model.")
 	if not args.worker or not os.path.isfile(args.worker):
-		return write_problem(args.out, "The Nemotron speech worker was not found (VsCopilotChatVoice toolkit under %USERPROFILE%\\.copilot\\toolkits). Install it, or pass --worker.")
+		problems.append("The Nemotron speech worker was not found in the VsCopilotChatVoice toolkit or installed Visual Studio extensions. It is provided by Visual Studio: update Visual Studio to the latest version, or pass --worker.")
 	device = args.device
 	if device is not None and str(device).isdigit():
 		device = int(device)
-	try:
-		input_device = sd.query_devices(device if device is not None else sd.default.device[0])
-		if input_device["max_input_channels"] < 1:
-			raise RuntimeError("the default device has no input")
-	except Exception as error:
-		return write_problem(args.out, "No usable microphone (" + str(error) + "). In a Remote Desktop session, turn on remote audio recording.")
+	if sd is not None:
+		try:
+			input_device = sd.query_devices(device if device is not None else sd.default.device[0])
+			if input_device["max_input_channels"] < 1:
+				raise RuntimeError("the default device has no input")
+			sd.check_input_settings(device=device, channels=1, dtype="int16", samplerate=SAMPLE_RATE)
+		except (sd.PortAudioError, ValueError, RuntimeError) as error:
+			problems.append("No usable microphone (" + str(error) + "). Check the default recording device; in Remote Desktop, enable remote audio recording.")
+	if args.check_only:
+		try:
+			import tkinter
+		except ImportError as error:
+			problems.append("Python tkinter is required for the conversation window: " + str(error))
+	if problems:
+		return problem("\n".join(problems))
+	if args.check_only:
+		print(json.dumps({"state": "ready", "model": args.model, "worker": args.worker, "device": str(input_device["name"])}))
+		return 0
+	# One listener per machine; preflight must not take its mutex or disturb an existing listener.
+	mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\LiveChatListener")
+	if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+		print("Another live chat listener is already running; only one can be active.", file=sys.stderr)
+		return 4
 	session_limit = min(args.session_seconds, 290) * BYTES_PER_SECOND
 	pause_chunks = max(1, round(args.pause_seconds * SAMPLE_RATE / BLOCK_FRAMES))
 

@@ -10,8 +10,8 @@
       "whatsNew": "A bare decimal -Hwnd (for example 40768834) is now accepted by every script instead of being read as hex and reported as a missing window."
     },
     "live-chat": {
-      "version": 1,
-      "whatsNew": "First version, saved from a working session."
+      "version": 2,
+      "whatsNew": "Check setup explicitly and reuse existing Visual Studio speech installations."
     },
     "project-memory-management": {
       "version": 3,

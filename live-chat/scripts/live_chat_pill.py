@@ -729,6 +729,8 @@ class Pill:
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
 		turns = [turn for turn in sorted(users + bots, key=lambda turn: turn["utc"]) if turn["utc"] > self.hidden_before]
 		items = sorted(turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before], key=lambda turn: turn["utc"])  # the cards plus a divider where each live chat started or ended
+		if status.get("state") == "checking" and status.get("detail"):
+			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Setup: " + status["detail"]})
 		if status.get("state") in ("setup-problem", "worker-failed") and status.get("detail"):  # why the listener cannot work (missing model, worker or microphone)
 			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"]})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
@@ -747,7 +749,9 @@ class Pill:
 		self.busy_word = "Working" if working else "Thinking"
 		silent = float(status.get("silentSeconds") or 0.0)
 		self.update_buttons()
-		if state == "listening" and not stale and os.path.exists(self.flag_path("mic-muted.flag")):
+		if state == "checking":
+			colour, label = AMBER, "Checking setup..."
+		elif state == "listening" and not stale and os.path.exists(self.flag_path("mic-muted.flag")):
 			colour, label = RED, "Mic muted"
 		elif state == "listening" and not stale:
 			if pending:
@@ -763,7 +767,7 @@ class Pill:
 		elif state == "no-audio":
 			colour, label = AMBER, "No audio, reconnecting..."
 		elif state in ("stopped", "worker-failed", "setup-problem"):
-			colour, label = RED, {"stopped": "Stopped", "worker-failed": "Worker failed"}.get(state, "Setup problem")
+			colour, label = RED, {"stopped": "Stopped", "worker-failed": "Worker failed"}.get(state, "Setup needed")
 		elif stale and state == "listening":
 			colour, label = AMBER, "Waiting for the listener..."
 		else:
