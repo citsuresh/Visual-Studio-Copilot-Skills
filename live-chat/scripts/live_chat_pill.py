@@ -3,6 +3,7 @@
 
 Cards, newest at the bottom: your speech (green, right), Copilot's speech (blue, left), and a dim card for the
 sentence you are saying right now. Always on top, never takes keyboard focus, semi-transparent.
+The cards are drawn directly on one canvas (not as one window per card), so scrolling and adding cards do not flicker.
   - Drag with the left mouse button to move it.
   - Right-click: Stop listening (creates stop.flag), Clear conversation, Close pill.
 Reads status.json, user_turns.jsonl, assistant_turns.jsonl and live.txt from the same folder (or --dir).
@@ -31,14 +32,16 @@ USER_CARD, USER_TEXT = "#21402d", "#d9f7e1"
 BOT_CARD, BOT_TEXT = "#1f3856", "#dcecff"
 WORK_CARD, WORK_TEXT = "#35265a", "#e6d9ff"  # the Working card
 LIVE_CARD = "#1b2f24"
+BUTTON_FILL = "#2a3350"
 DEFAULT_WIDTH = 640
 MIN_WIDTH, MAX_WIDTH = 380, 1300
 DEFAULT_CARDS_MAX = 520   # height of the card area before it scrolls; changed by the resize grip
 MIN_CARDS, MAX_CARDS = 120, 900
 MAX_HEIGHT = 720
 MAX_CARD_CHARS = 600
-MAX_TURNS = 100
-VISIBLE_CARDS = 20  # only the most recent cards are drawn (each card is a real window, and many of them make scrolling flicker); older ones stay in the files
+MAX_TURNS = 1000
+VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
+PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
 
 
 def read_jsonl(path):
@@ -117,7 +120,6 @@ class Pill:
 		saved = load_settings(folder)
 		self.width = min(max(saved["width"], MIN_WIDTH), MAX_WIDTH) if isinstance(saved.get("width"), int) else DEFAULT_WIDTH
 		self.cards_max = min(max(saved["cards_max"], MIN_CARDS), MAX_CARDS) if isinstance(saved.get("cards_max"), int) else DEFAULT_CARDS_MAX
-		self.char_px = 9.0  # replaced by the measured width of "0" in the card font once the window exists
 		self.set_metrics()
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
 		self.resizing = False
@@ -140,21 +142,27 @@ class Pill:
 					pass
 		self.stopped_since = None
 		self.signature = None
-		self.think_label = None
 		self.busy_word = "Thinking"
 		self.last_region = None
-		self.think_row = None
-		self.hint_label = None
 		self.rendered = []
-		self.last_bot_text = None
+		self.cards_h = 0       # height of the finished cards on the canvas
+		self.content_h = 0     # cards plus the Thinking/Working card and the card of the sentence being spoken
+		self.tail_key = None
+		self.think_item = None
+		self.live_item = None
+		self.hint_item = None
+		self.last_bot_item = None
 		self.last_bot_string = ""
 		self.highlight_state = None
-		self.live_row = None
-		self.live_label = None
+		self.button_count = 0
+		self._drag_ok = True
 		self.root = tk.Tk()
 		root = self.root
-		self.char_px = tkfont.Font(family="Segoe UI", size=13).measure("0")  # Tk sizes text widgets in units of this width; it grows on scaled displays
-		self.set_metrics()
+		self.f_body = tkfont.Font(root=root, family="Segoe UI", size=13)
+		self.f_live = tkfont.Font(root=root, family="Segoe UI", size=13, slant="italic")
+		self.f_tag = tkfont.Font(root=root, family="Segoe UI", size=8)
+		self.f_date = tkfont.Font(root=root, family="Segoe UI", size=9)
+		self.f_button = tkfont.Font(root=root, family="Segoe UI", size=10)
 		root.title("Live conversation")
 		root.overrideredirect(True)
 		root.attributes("-topmost", True)
@@ -187,14 +195,12 @@ class Pill:
 
 		self.body = tk.Frame(root, bg=BG)
 		self.body.pack(fill="x", padx=12, pady=(0, 10))
-		self.canvas = tk.Canvas(self.body, bg=BG, highlightthickness=0, height=40, width=self.canvas_w)
+		self.canvas = tk.Canvas(self.body, bg=BG, highlightthickness=0, height=40, width=self.canvas_w,
+								selectbackground="#ffd866", selectforeground="#1b1f2a")  # the spoken word is shown as the canvas selection
 		self.scrollbar = tk.Scrollbar(self.body, orient="vertical", command=self.canvas.yview, width=12)
 		self.canvas.configure(yscrollcommand=self.scrollbar.set)
 		self.canvas.pack(side="left")
 		self.scrollbar_shown = False
-		self.cards = tk.Frame(self.canvas, bg=BG)
-		self.cards_window = self.canvas.create_window((0, 0), window=self.cards, anchor="nw", width=self.canvas_w)
-		self.cards.bind("<Configure>", lambda event: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
 
 		self.menu = tk.Menu(root, tearoff=0)
 		self.menu.add_command(label="Stop listening", command=self.stop_listening)
@@ -229,7 +235,6 @@ class Pill:
 		"""Derive the card sizes from the window width."""
 		self.canvas_w = self.width - 24 - 14
 		self.card_wrap = max(180, self.width - 170)
-		self.card_chars = max(20, int(self.card_wrap / self.char_px) - 1)
 
 	def start_resize(self, event):
 		"""Dragging the grip shows a translucent outline; the pill itself changes size once, when the mouse is released."""
@@ -254,7 +259,6 @@ class Pill:
 		self.fixed_height = True
 		self.set_metrics()
 		self.canvas.config(width=self.canvas_w)
-		self.canvas.itemconfigure(self.cards_window, width=self.canvas_w)
 		self.resizing = True  # keep the top-left corner where it is
 		self.rewrap()  # redraw the cards once, with the new wrap width
 		self.fit()
@@ -269,7 +273,7 @@ class Pill:
 		width = min(max(width0 + event.x_root - x0, MIN_WIDTH), MAX_WIDTH)
 		cards = min(max(cards0 + event.y_root - y0, MIN_CARDS), MAX_CARDS)
 		self._pending = (width, cards)
-		height = self.root.winfo_height() + (cards - (cards0 if self.fixed_height else min(self.cards.winfo_reqheight(), cards0)))
+		height = self.root.winfo_height() + (cards - (cards0 if self.fixed_height else min(self.content_h, cards0)))
 		self.ghost.geometry("%dx%d+%d+%d" % (width, max(80, height), self.root.winfo_x(), self.root.winfo_y()))
 		return "break"
 
@@ -282,12 +286,11 @@ class Pill:
 		self.rebuild_job = None
 		self.signature = None
 		self.rendered = []
-		self.hint_label = None
 		self.full_rebuild = True  # cards must be redrawn with the new wrap width, not just appended
 
 	def bind_all_children(self, widget):
 		widget.bind("<MouseWheel>", self.on_wheel)
-		if widget not in self.buttons and not getattr(widget, "is_button", False):  # buttons keep their own click handler
+		if widget not in self.buttons:  # the mute buttons keep their own click handler
 			widget.bind("<ButtonPress-1>", self.start_drag)
 			widget.bind("<B1-Motion>", self.drag)
 			widget.bind("<ButtonRelease-1>", lambda event: self.save_state())
@@ -378,10 +381,13 @@ class Pill:
 		self.canvas.yview_scroll(int(-event.delta / 120) * 2, "units")
 
 	def start_drag(self, event):
+		# a press on a page button on the canvas is a click, not the start of a window drag
+		self._drag_ok = not (event.widget is self.canvas and "button" in self.canvas.gettags("current"))
 		self._dx, self._dy = event.x_root - self.root.winfo_x(), event.y_root - self.root.winfo_y()
 
 	def drag(self, event):
-		self.root.geometry("+%d+%d" % (event.x_root - self._dx, event.y_root - self._dy))
+		if self._drag_ok:
+			self.root.geometry("+%d+%d" % (event.x_root - self._dx, event.y_root - self._dy))
 
 	def show_menu(self, event):
 		self.menu.tk_popup(event.x_root, event.y_root)
@@ -400,9 +406,9 @@ class Pill:
 				pass
 
 	def fit(self):
-		"""Size the card area to its content (up to MAX_CARDS_HEIGHT, then it scrolls) with hysteresis so it does not jitter."""
+		"""Size the card area to its content (up to the maximum, then it scrolls) with hysteresis so it does not jitter."""
 		self.root.update_idletasks()
-		content = self.cards.winfo_reqheight()
+		content = self.content_h
 		wanted = self.cards_max if self.fixed_height else min(content, self.cards_max)
 		current = int(self.canvas.cget("height"))
 		if current != wanted and (self.fixed_height or wanted > current or wanted < current - 48):
@@ -422,80 +428,63 @@ class Pill:
 			top = self.root.winfo_y() if self.resizing else max(0, bottom - needed)  # the grip drags the bottom-right corner; otherwise the bottom edge stays put
 			self.root.geometry("%dx%d+%d+%d" % (self.width, needed, self.root.winfo_x(), top))
 
-	def add_turn(self, turn, before=None):
-		"""A finished card with its local time; a date line first when the day changes (or when the first card is not from today)."""
+	# ---- drawing on the canvas -------------------------------------------------------------------------------
+
+	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=()):
+		"""Draw one card with its top edge at y; returns (the body text item, the card height)."""
+		canvas = self.canvas
+		user = role == "user"
+		fill = LIVE_CARD if live else (USER_CARD if user else (WORK_CARD if working else BOT_CARD))
+		text_colour = USER_TEXT if user else (WORK_TEXT if working else BOT_TEXT)
+		edge = "#2f6b47" if user else ("#6a4fb0" if working else "#2f5f93")
+		tag = ("You (speaking)" if live else "You") if user else "Copilot"
+		if stamp is not None:
+			tag += "   " + stamp.strftime("%I:%M %p").lstrip("0")
+		shown = text if len(text) <= MAX_CARD_CHARS else "..." + text[-MAX_CARD_CHARS:]
+		tag_item = canvas.create_text(PAD_X, y + TAG_TOP, anchor="nw", text=tag, fill=MUTED, font=self.f_tag, tags=tags)
+		tag_box = canvas.bbox(tag_item)
+		body_item = canvas.create_text(PAD_X, tag_box[3], anchor="nw", text=shown + (" ..." if live else ""), fill=text_colour,
+									   font=self.f_live if live else self.f_body, width=self.card_wrap, tags=tags)
+		body_box = canvas.bbox(body_item)
+		width = max(tag_box[2], body_box[2]) + PAD_X
+		height = body_box[3] + BODY_BOTTOM - y
+		rect = canvas.create_rectangle(0, y, width, y + height, fill=fill, outline=edge, tags=tags)
+		canvas.tag_lower(rect, tag_item)
+		dx = (self.canvas_w - width - 1) if user else 1  # your cards on the right, Copilot's on the left
+		for item in (rect, tag_item, body_item):
+			canvas.move(item, dx, 0)
+		return body_item, height
+
+	def draw_date(self, stamp, y):
+		self.canvas.create_text(self.canvas_w // 2, y + 6, anchor="n", font=self.f_date, fill=MUTED,
+								text="%s, %d %s" % (stamp.strftime("%A"), stamp.day, stamp.strftime("%B %Y")))
+		return self.f_date.metrics("linespace") + 8
+
+	def draw_button(self, text, command, y):
+		"""A full-width page button; clicking it runs command."""
+		canvas = self.canvas
+		self.button_count += 1
+		name = "btn%d" % self.button_count
+		height = self.f_button.metrics("linespace") + 12
+		canvas.create_rectangle(0, y, self.canvas_w, y + height, fill=BUTTON_FILL, outline="", tags=("button", name))
+		canvas.create_text(self.canvas_w // 2, y + height // 2, text=text, fill=BLUE, font=self.f_button, tags=("button", name))
+		canvas.tag_bind(name, "<Button-1>", lambda _event: command())
+		canvas.tag_bind(name, "<Enter>", lambda _event: canvas.config(cursor="hand2"))
+		canvas.tag_bind(name, "<Leave>", lambda _event: canvas.config(cursor=""))
+		return height
+
+	def add_turn(self, turn, y):
+		"""Draw a finished card (and a date line first when the day changes); returns the y for the next one."""
 		stamp = local_stamp(turn.get("utc", ""))
 		if stamp is not None:
 			day = stamp.date()
 			if day != self.last_day and (self.last_day is not None or day != datetime.now().astimezone().date()):
-				separator = tk.Label(self.cards, text="%s, %d %s" % (stamp.strftime("%A"), stamp.day, stamp.strftime("%B %Y")), bg=BG, fg=MUTED, font=("Segoe UI", 9))
-				if before is not None:
-					separator.pack(pady=(6, 2), before=before)
-				else:
-					separator.pack(pady=(6, 2))
+				y += self.draw_date(stamp, y)
 			self.last_day = day
-		self.add_card(turn["role"], turn["text"], before=before, stamp=stamp)
-
-	def add_card(self, role, text, live=False, plain=False, working=False, before=None, stamp=None):
-		"""role: 'user' (right, green) or 'bot' (left, blue); working: the purple Working card; before: a row to insert above."""
-		row = tk.Frame(self.cards, bg=BG)
-		if before is not None:
-			row.pack(fill="x", pady=3, before=before)
-		else:
-			row.pack(fill="x", pady=3)
-		user = role == "user"
-		card_bg = LIVE_CARD if live else (USER_CARD if user else (WORK_CARD if working else BOT_CARD))
-		fg = (USER_TEXT if user else (WORK_TEXT if working else BOT_TEXT))
-		card = tk.Frame(row, bg=card_bg, highlightthickness=1, highlightbackground=("#2f6b47" if user else ("#6a4fb0" if working else "#2f5f93")))
-		card.pack(side="right" if user else "left")
-		tag = ("You (speaking)" if live else "You") if user else "Copilot"
-		if stamp is not None:
-			tag += "   " + stamp.strftime("%I:%M %p").lstrip("0")
-		tk.Label(card, text=tag, bg=card_bg, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", padx=10, pady=(6, 0))
-		shown = text if len(text) <= MAX_CARD_CHARS else "..." + text[-MAX_CARD_CHARS:]
-		if user or plain:
-			body = tk.Label(card, text=shown + (" ..." if live else ""), bg=card_bg, fg=fg, font=("Segoe UI", 13, "italic" if live else "normal"),
-							justify="left", anchor="w", wraplength=self.card_wrap, width=(self.card_chars if live else 0))
-			body.pack(anchor="w", padx=10, pady=(0, 7))
-			return body
-		body = tk.Text(card, wrap="word", width=self.card_chars, height=1, borderwidth=0, highlightthickness=0, padx=0, pady=0,
-					   bg=card_bg, fg=fg, font=("Segoe UI", 13), cursor="arrow", takefocus=0)
-		body.insert("1.0", shown)
-		body.tag_configure("word", background="#ffd866", foreground="#1b1f2a")
-		body.configure(state="disabled")
-		body.pack(anchor="w", padx=10, pady=(0, 7))
-		self.fit_text(body)
-		body.bind("<Configure>", lambda _event, widget=body: self.grow_if_hidden(widget))
-		self.last_bot_text, self.last_bot_string, self.highlight_state = body, text, None
-		return body
-
-	def fit_text(self, widget):
-		"""Give a read-only text widget the height of its wrapped text, measured from the font so it does not depend on layout timing."""
-		try:
-			font = tkfont.Font(font=widget.cget("font"))
-			width = widget.winfo_reqwidth()
-			lines = 0
-			for paragraph in widget.get("1.0", "end-1c").split("\n"):
-				lines += 1
-				current = ""
-				for word in paragraph.split(" "):
-					trial = word if not current else current + " " + word
-					if font.measure(trial) <= width or not current:
-						current = trial
-					else:
-						lines += 1
-						current = word
-			widget.configure(height=max(1, lines))
-		except tk.TclError:
-			pass
-
-	def grow_if_hidden(self, widget):
-		"""Safety net: once the widget is laid out, add a line while any text is still scrolled out of view."""
-		try:
-			if widget.winfo_ismapped() and widget.winfo_height() > 1 and widget.yview()[1] < 1.0:
-				widget.configure(height=int(widget.cget("height")) + 1)
-		except tk.TclError:
-			pass
+		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp)
+		if turn["role"] == "bot":
+			self.last_bot_item, self.last_bot_string, self.highlight_state = item, turn["text"], None
+		return y + height + GAP
 
 	def show_older(self):
 		"""Go to the page before the one that is drawn."""
@@ -515,28 +504,23 @@ class Pill:
 		self.full_rebuild = True
 		self.signature = None
 
-	def page_button(self, text, command, pady):
-		button = tk.Label(self.cards, text=text, bg="#2a3350", fg=BLUE, font=("Segoe UI", 10), cursor="hand2", pady=5)
-		button.pack(fill="x", pady=pady)
-		button.is_button = True
-		button.bind("<Button-1>", lambda _event: command())
-
 	def update_highlight(self, speaking):
-		"""Highlight the word Copilot is saying now (speaking.json, written by Speak-InPill.ps1)."""
-		widget = self.last_bot_text
-		if widget is None:
+		"""Highlight the word Copilot is saying now (speaking.json, written by Speak-InPill.ps1) as the canvas selection."""
+		item = self.last_bot_item
+		if item is None:
 			return
 		active = (speaking.get("text") == self.last_bot_string and not speaking.get("done") and age_seconds(speaking.get("utc")) < 4)
 		state = (speaking.get("pos"), speaking.get("len")) if active else None
 		if state == self.highlight_state:
 			return
 		self.highlight_state = state
-		widget.tag_remove("word", "1.0", "end")
+		self.canvas.select_clear()
 		if state and state[1]:
-			widget.tag_add("word", "1.0+%dc" % state[0], "1.0+%dc" % (state[0] + state[1]))
+			self.canvas.select_from(item, state[0])
+			self.canvas.select_to(item, state[0] + state[1] - 1)
 
 	def rebuild(self, turns, hint, pending):
-		"""Update the finished cards. When cards were only appended, existing cards are left alone, so nothing redraws (no flicker)."""
+		"""Draw the finished cards of the page. When cards were only appended, the existing ones are left alone."""
 		turns = turns[-MAX_TURNS:]
 		total = len(turns)
 		if self.page_end is not None and self.page_end >= total:
@@ -553,65 +537,55 @@ class Pill:
 				self.full_rebuild = True
 			turns = turns[self.offset:]
 		shown = [(turn["role"], turn["text"]) for turn in turns]
-		incremental = not self.full_rebuild and self.hint_label is None and len(shown) >= len(self.rendered) and shown[:len(self.rendered)] == self.rendered
+		incremental = not self.full_rebuild and self.hint_item is None and len(shown) >= len(self.rendered) and shown[:len(self.rendered)] == self.rendered
 		self.full_rebuild = False
+		canvas = self.canvas
+		canvas.delete("tail")
+		self.tail_key = None
 		if incremental:
-			if self.live_row is not None:
-				self.live_row.destroy()
-				self.live_row = self.live_label = None
-			if not pending and self.think_row is not None:
-				self.think_row.destroy()
-				self.think_row = self.think_label = None
 			for turn in turns[len(self.rendered):]:
-				self.add_turn(turn, before=self.think_row)  # above the Thinking/Working card, which stays where it is
+				self.cards_h = self.add_turn(turn, self.cards_h)
 		else:
-			for child in self.cards.winfo_children():
-				child.destroy()
-			self.think_row = self.think_label = self.live_row = self.live_label = self.hint_label = None
-			if self.offset:  # older cards exist: a button at the top shows the previous page
-				self.page_button("\u25b2  Show %d earlier cards" % min(VISIBLE_CARDS, self.offset), self.show_older, (0, 6))
+			canvas.delete("all")
+			canvas.select_clear()
+			self.think_item = self.live_item = self.hint_item = self.last_bot_item = None
+			self.highlight_state = None
 			self.last_day = None
+			y = 3
+			if self.offset:  # older cards exist: a button at the top shows the previous page
+				y += self.draw_button("\u25b2  Show %d earlier cards" % min(VISIBLE_CARDS, self.offset), self.show_older, y) + GAP
 			for turn in turns:
-				self.add_turn(turn)
+				y = self.add_turn(turn, y)
 			if self.page_end is not None:  # reading an earlier page: a button at the bottom shows the next one
 				left = total - self.page_end
-				self.page_button("\u25bc  Show %d newer cards" % VISIBLE_CARDS if left > VISIBLE_CARDS else "\u25bc  Back to the latest cards", self.show_newer, (6, 0))
+				text = "\u25bc  Show %d newer cards" % VISIBLE_CARDS if left > VISIBLE_CARDS else "\u25bc  Back to the latest cards"
+				y += self.draw_button(text, self.show_newer, y) + GAP
 			if not shown and hint and not pending:
-				self.hint_label = tk.Label(self.cards, text=hint, bg=BG, fg=MUTED, font=("Segoe UI", 13))
-				self.hint_label.pack(anchor="w", padx=4, pady=4)
+				self.hint_item = canvas.create_text(4, y, anchor="nw", text=hint, fill=MUTED, font=self.f_body)
+				y += self.f_body.metrics("linespace") + 8
+			self.cards_h = y
 		self.rendered = shown
-		if pending:
-			if self.think_row is None:
-				self.think_label = self.add_card("bot", self.busy_word + ".", plain=True, working=self.busy_word == "Working")
-				self.think_row = self.think_label.master.master
-			else:  # keep the same card and change its colour, so nothing is redrawn
-				self.style_think()
-		self.bind_all_children(self.cards)
 
-	def style_think(self):
-		working = self.busy_word == "Working"
-		card = self.think_label.master
-		bg = WORK_CARD if working else BOT_CARD
-		card.configure(bg=bg, highlightbackground=("#6a4fb0" if working else "#2f5f93"))
-		for child in card.winfo_children():
-			child.configure(bg=bg)
-		self.think_label.configure(fg=WORK_TEXT if working else BOT_TEXT)
-
-	def sync_live(self, live_text):
-		"""Show, update or remove the in-progress card without touching the other cards (no flicker)."""
-		if not live_text or self.page_end is not None:
-			if self.live_row is not None:
-				self.live_row.destroy()
-				self.live_row = None
-				self.live_label = None
-			return
-		shown = (live_text if len(live_text) <= MAX_CARD_CHARS else "..." + live_text[-MAX_CARD_CHARS:]) + " ..."
-		if self.live_row is None:
-			self.live_label = self.add_card("user", live_text, live=True)
-			self.live_row = self.live_label.master.master
-			self.bind_all_children(self.live_row)
-		elif self.live_label.cget("text") != shown:
-			self.live_label.config(text=shown)
+	def sync_tail(self, pending, live_text):
+		"""The Thinking/Working card and the card of the sentence being spoken sit below the finished cards; redrawn only when they change."""
+		paged = self.page_end is not None
+		show_busy = pending and not paged
+		live_shown = live_text if (live_text and not paged) else ""
+		key = (show_busy, self.busy_word, live_shown, self.cards_h)
+		if key == self.tail_key:
+			return False
+		self.tail_key = key
+		self.canvas.delete("tail")
+		self.think_item = self.live_item = None
+		y = self.cards_h
+		if show_busy:
+			self.think_item, height = self.draw_card("bot", self.busy_word + "...", y, working=self.busy_word == "Working", tags=("tail",))
+			y += height + GAP
+		if live_shown:
+			self.live_item, height = self.draw_card("user", live_shown, y, live=True, tags=("tail",))
+			y += height + GAP
+		self.content_h = y
+		return True
 
 	def log_error(self):
 		try:
@@ -681,16 +655,16 @@ class Pill:
 			self.signature = signature
 			self.rebuild(turns, "Say something. I am listening." if colour == GREEN else "", pending)
 			at_bottom = self.page_end is None  # while reading an earlier page the view stays where it is
-		self.sync_live(live_text)
+		self.sync_tail(pending, live_text)
 		self.update_highlight(read_json(os.path.join(self.folder, "speaking.json")))
-		if self.think_label is not None:
-			self.think_label.config(text=self.busy_word + "." * (1 + int(time.time() * 2.5) % 3))
+		if self.think_item is not None:
+			self.canvas.itemconfig(self.think_item, text=self.busy_word + "." * (1 + int(time.time() * 2.5) % 3))
 		self.fit()
-		region = self.canvas.bbox("all")
+		region = (0, 0, self.canvas_w, max(1, self.content_h))
 		if region != self.last_region:  # reconfigure only when the content size changed
 			self.last_region = region
 			self.canvas.configure(scrollregion=region)
-		if self.cards.winfo_reqheight() <= int(self.canvas.cget("height")):
+		if self.content_h <= int(self.canvas.cget("height")):
 			self.canvas.yview_moveto(0)  # everything fits: show it from the top
 		elif at_bottom:
 			self.canvas.yview_moveto(1.0)
@@ -714,7 +688,7 @@ def main():
 	except (AttributeError, OSError):
 		pass
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	parser.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="folder with status.json and the conversation files (default: %USERPROFILE%\\.copilot\\live-chat)")
+	parser.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="folder with status.json and the conversation files")
 	parser.add_argument("--close-after-stop", type=int, default=0, help="close this many seconds after the listener stops (0 = stay open)")
 	args = parser.parse_args()
 	Pill(args.dir, args.close_after_stop).root.mainloop()
