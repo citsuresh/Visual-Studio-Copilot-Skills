@@ -1,10 +1,14 @@
 param(
 	[Parameter(Mandatory)][string]$Text,
 	[switch]$Progress,  # a short update while work continues: the pill keeps showing Thinking until a reply without this switch
-	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat')
+	[string]$Folder = ''  # default: the data folder of the active live chat
 )
 # Adds Copilot's reply as a blue card in the live conversation pill (assistant_turns.jsonl), then speaks it with the read-aloud script.
 $ErrorActionPreference = 'Stop'
+if (-not $Folder) {  # the data folder of the active live chat (Start-LiveChat.ps1 writes the pointer)
+	$Folder = Join-Path $env:USERPROFILE '.copilot\live-chat'
+	try { $pointer = Get-Content (Join-Path $env:USERPROFILE '.copilot\live-chat\active.json') -Raw | ConvertFrom-Json; if ($pointer.dataFolder -and (Test-Path $pointer.dataFolder)) { $Folder = $pointer.dataFolder } } catch { }
+}
 $entry = [ordered]@{ utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); text = $Text }
 if ($Progress) { $entry.progress = $true }
 $line = ([pscustomobject]$entry) | ConvertTo-Json -Compress

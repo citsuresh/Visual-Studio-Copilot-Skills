@@ -781,6 +781,9 @@ def main():
 	parser.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="folder with status.json and the conversation files")
 	parser.add_argument("--close-after-stop", type=int, default=0, help="close this many seconds after the listener stops (0 = stay open)")
 	args = parser.parse_args()
+	mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\LiveChatPill")  # one window per machine; Windows releases it when this process ends
+	if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+		return 4
 	Pill(args.dir, args.close_after_stop).root.mainloop()
 	return 0
 

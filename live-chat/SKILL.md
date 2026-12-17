@@ -25,7 +25,7 @@ Two scripts run on the person's machine and a third speaks the agent's replies:
 | `Watch-Acknowledge.ps1` | Started by `Start-LiveChat.ps1`. Says a short "noted" by itself when the person finishes a sentence while the agent is neither listening (`Wait-UserTurn.ps1` keeps `listening.flag` fresh) nor replying, so the person knows a question was heard during long work. It stops when the listener stops. |
 | `Talk.cs`, `ProcessMute.cs` | Speech with word progress; per-process mute of the speech audio session. |
 
-All audio stays on the machine. Conversation files and settings are written to `%USERPROFILE%\.copilot\live-chat\` (`user_turns.jsonl`, `assistant_turns.jsonl`, `live.txt`, `status.json`, `events.jsonl`, `pill-settings.json`, mute flags). Delete the folder to remove them.
+All audio stays on the machine. Conversation files and settings are written to `.live-chat\` in the root of the repo the agent works in (the git root, else the current folder), so it is clear which conversation belongs to which repo: `user_turns.jsonl`, `assistant_turns.jsonl`, `live.txt`, `status.json`, `events.jsonl`, `pill-settings.json`, `voice-volume.txt`, mute flags. `Start-LiveChat.ps1` adds `.live-chat/` to the repo's local `.git\info\exclude`, so git ignores it without changing a tracked file. Delete the folder to remove the conversation. Machine wide there is only the pointer `%USERPROFILE%\.copilot\live-chat\active.json` (owner and data folder of the active live chat), which `Speak-InPill.ps1`, `Wait-UserTurn.ps1` and `Watch-Acknowledge.ps1` use to find the data folder when `-Folder` is not given.
 
 ## Requirements (check before starting; report what is missing, do not install silently)
 
@@ -35,8 +35,8 @@ All audio stays on the machine. Conversation files and settings are written to `
 
 ## Starting
 
-1. The user says "start live chat" (or similar). Run `scripts\Start-LiveChat.ps1` (add `-Keep` to keep the previous conversation; by default it starts empty). It starts each part only if it is not already running and prints `Listener started.` / `Pill started.` or `... already running.`
-2. Confirm the pill window exists (`list-windows --all --titleContains "Live conversation"` of the ui-interaction toolkit) and that `%USERPROFILE%\.copilot\live-chat\pill-error.log` does not exist.
+1. The user says "start live chat" (or similar). Run `scripts\Start-LiveChat.ps1` (add `-Keep` to keep the previous conversation; by default it starts empty). It starts each part only if it is not already running and prints `Listener started.` / `Pill started.` or `... already running.` **Only one live chat can be active at a time** (there is one microphone): the listener and the window each hold a named Windows mutex (`Global\LiveChatListener`, `Global\LiveChatPill`) for as long as they run, which Windows releases when the process ends however it ends, and a second listener or window refuses to start. The chat is identified by the git root of the folder the agent works in (`-Owner` overrides it); a start from another repo while a live chat is running prints `Live chat is already active for <repo>. Close it (the X on its window) before starting it here.` and exits with code 3; tell the person and do not work around it. `-CheckOnly` reports whether it may start without changing anything. Several chats at once, with the sentence routed to the right one, is a roadmap item.
+2. Confirm the pill window exists (`list-windows --all --titleContains "Live conversation"` of the ui-interaction toolkit) and that `pill-error.log` does not exist in the data folder.
 3. Speak a short greeting with `Speak-InPill.ps1`.
 
 ## The conversation loop
@@ -51,7 +51,7 @@ Conversation conventions the person asked for:
 
 - After the person finishes speaking, first say a **very short** acknowledgement of what you will do ("Let me read the ledger."), with no "understood" and no repetition of the request, before any work. Make it the first action after each sentence, with `-Progress`: the pill then shows "Working" at once instead of staying on "Thinking" through silent work. Keep the credit cost low: one short update per phase of work, not one per tool call.
 - During longer work give short spoken progress updates with `Speak-InPill.ps1 -Progress`, so the pill shows a purple "Working" card (instead of the blue "Thinking" card used before the first update) until the final reply, and the person can see that work continues. Then **speak the result directly** (without `-Progress`), without an opener such as "I am back with the numbers". An acknowledgement before the work also uses `-Progress`.
-- Keep spoken text short and plain: no code, paths, tables or long numbers. Put detail in the written reply.
+- Keep spoken text short and plain: no code, paths, tables or long numbers. Put detail in the written reply. Aim a little shorter than a typed reply, but never so short that information is missing; shorter replies also cost fewer tokens (the local scripts cost none, the model's steps and replies do).
 - The person can interrupt at any time (barge-in). The interrupted text is not resumed; answer what they said, then go back to the task that was running and finish it (do not stop the work or wait for a new instruction). If they ask something while you are busy, the acknowledger says "noted" at once; answer the question at the next step (check with `Wait-UserTurn.ps1 -NoWait`), and say the answer to a question asked during work as soon as you can, not only at the end. Only one voice speaks at a time (`Speak-InPill.ps1` takes a speech lock).
 - Speech is transcribed, so words can be wrong (numbers, names, "no" versus "now"). **Never treat a spoken instruction as approval for anything that is risky or irreversible** (hardware or bench actions, commits and pushes, deleting files, installing software): repeat the request back and ask for a clear spoken "yes", or confirm in writing. Rules from the repository's own instructions still apply.
 - Never type into the person's chat box or any other window to get an answer; use the files above.
@@ -78,4 +78,4 @@ The person says "stop live chat" or closes the pill. The X (and "Close pill and 
 
 - Recognition is English only and tuned for the person's own microphone; speaker echo of the agent's voice was not transcribed in testing, but a very sensitive microphone may pick it up and trigger barge-in.
 - A long reply is spoken in one piece; there is no pause or resume.
-- Not tested with several chats using live chat at the same time (they would share one data folder).
+- Not tested with several chats using live chat at the same time.

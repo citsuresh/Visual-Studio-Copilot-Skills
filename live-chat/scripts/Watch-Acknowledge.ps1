@@ -1,9 +1,13 @@
 param(
-	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat'),
+	[string]$Folder = '',  # default: the data folder of the active live chat
 	[double]$GraceSeconds = 3.0
 )
 # Runs beside the live chat. When the person finishes a sentence and the agent is neither listening (Wait-UserTurn.ps1 keeps listening.flag fresh)
 # nor already replying, it says a short acknowledgement at once, so the person knows the question was heard while the agent is busy.
+if (-not $Folder) {  # the data folder of the active live chat (Start-LiveChat.ps1 writes the pointer)
+	$Folder = Join-Path $env:USERPROFILE '.copilot\live-chat'
+	try { $pointer = Get-Content (Join-Path $env:USERPROFILE '.copilot\live-chat\active.json') -Raw -ErrorAction Stop | ConvertFrom-Json; if ($pointer.dataFolder -and (Test-Path $pointer.dataFolder)) { $Folder = $pointer.dataFolder } } catch { }
+}
 $turns = Join-Path $Folder 'user_turns.jsonl'
 $assistant = Join-Path $Folder 'assistant_turns.jsonl'
 $marker = Join-Path $Folder 'acked.txt'

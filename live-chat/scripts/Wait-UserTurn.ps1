@@ -1,11 +1,15 @@
 param(
 	[int]$TimeoutSeconds = 150,
 	[switch]$NoWait,  # return at once with whatever is unhandled
-	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat')
+	[string]$Folder = ''  # default: the data folder of the active live chat
 )
 # Prints the person's finished sentences that the agent has not handled yet, one per line, then marks them handled.
 # Waits up to $TimeoutSeconds for a new one. Because the marker is a timestamp (handled.txt), not a count taken before speaking,
 # a sentence said while the agent was speaking or working is never missed.
+if (-not $Folder) {  # the data folder of the active live chat (Start-LiveChat.ps1 writes the pointer)
+	$Folder = Join-Path $env:USERPROFILE '.copilot\live-chat'
+	try { $pointer = Get-Content (Join-Path $env:USERPROFILE '.copilot\live-chat\active.json') -Raw -ErrorAction Stop | ConvertFrom-Json; if ($pointer.dataFolder -and (Test-Path $pointer.dataFolder)) { $Folder = $pointer.dataFolder } } catch { }
+}
 $turns = Join-Path $Folder 'user_turns.jsonl'
 $marker = Join-Path $Folder 'handled.txt'
 $listeningFlag = Join-Path $Folder 'listening.flag'  # fresh while the agent is listening, so Watch-Acknowledge.ps1 does not answer for it

@@ -16,6 +16,7 @@ The worker accepts at most 300 s of audio per session, so a session is closed an
 """
 import argparse
 import base64
+import ctypes
 import json
 import os
 import queue
@@ -164,6 +165,11 @@ def main():
 	parser.add_argument("--keep", action="store_true", help="keep the existing conversation files instead of clearing them at start")
 	parser.add_argument("--print", action="store_true", dest="echo", help="also print live text to the console")
 	args = parser.parse_args()
+	# One listener per machine: there is one microphone. The mutex is released by Windows when this process ends, however it ends.
+	mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\LiveChatListener")
+	if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+		print("Another live chat listener is already running; only one can be active.", file=sys.stderr)
+		return 4
 
 	import sounddevice as sd
 	if args.list_devices:

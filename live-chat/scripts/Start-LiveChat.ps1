@@ -1,27 +1,46 @@
 param(
 	[switch]$Keep,                 # keep the existing conversation instead of starting with an empty one
 	[int]$MaxSeconds = 3600,
-	[double]$PauseSeconds = 2.0
+	[double]$PauseSeconds = 2.0,
+	[string]$Owner = '',           # which chat owns the live chat (default: the git root, else the folder, the agent works in)
+	[switch]$CheckOnly             # only report whether it may start; starts nothing and changes nothing
 )
 # Starts the live microphone listener and the floating chat pill (each only if it is not already running).
 # The pill remembers its position and the mic/voice mute states in pill-settings.json.
-$d = $PSScriptRoot  # the scripts; conversation files and settings live in the data folder
-$data = Join-Path $env:USERPROFILE '.copilot\live-chat'
-New-Item -ItemType Directory $data -Force | Out-Null
-$status = $null
-try { $status = Get-Content (Join-Path $data 'status.json') -Raw | ConvertFrom-Json } catch { }
-$listenerAlive = $false
-if ($status -and $status.state -ne 'stopped') {
-	$age = ([DateTime]::UtcNow - [DateTime]::Parse($status.updatedUtc).ToUniversalTime()).TotalSeconds
-	$listenerAlive = $age -lt 10
+$d = $PSScriptRoot  # the scripts; conversation files and settings live in the data folder of the repo
+if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
+$Owner = "$Owner".Trim()
+$data = Join-Path $Owner '.live-chat'  # per repo, so it is clear which conversation belongs to which repo
+$shared = Join-Path $env:USERPROFILE '.copilot\live-chat'  # machine wide: only the pointer to the active live chat
+function Test-Running([string]$mutexName) {  # the listener and the window each hold a named mutex while they run (the standard single-instance method)
+	$m = $null
+	if ([Threading.Mutex]::TryOpenExisting($mutexName, [ref]$m)) { $m.Dispose(); return $true }
+	return $false
 }
+# Only one live chat can be active: there is one microphone, so two chats would hear the same words.
+$pointerFile = Join-Path $shared 'active.json'
+try { $active = Get-Content $pointerFile -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $active = $null }
+if ($active -and $active.dataFolder -and ($active.dataFolder -ne $data) -and (Test-Running 'Global\LiveChatListener')) {
+	Write-Output "Live chat is already active for $($active.owner). Close it (the X on its window) before starting it here."
+	exit 3
+}
+if ($CheckOnly) { Write-Output "OK: live chat may start for $Owner (data folder $data)."; exit 0 }
+New-Item -ItemType Directory $data, $shared -Force | Out-Null
+[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+$gitInfo = Join-Path $Owner '.git\info'
+if (Test-Path $gitInfo) {  # keep the live chat files out of git status without touching a tracked file
+	$exclude = Join-Path $gitInfo 'exclude'
+	$lines = if (Test-Path $exclude) { @(Get-Content $exclude) } else { @() }
+	if ($lines -notcontains '.live-chat/') { Add-Content $exclude '.live-chat/' }
+}
+$listenerAlive = Test-Running 'Global\LiveChatListener'
 if (-not $listenerAlive) {
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds"
 	if ($Keep) { $arguments += ' --keep' }
 	Start-Process python -ArgumentList $arguments -WindowStyle Hidden
 	Write-Output 'Listener started.'
 } else { Write-Output 'Listener already running.' }
-$pillRunning = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -match 'live_chat_pill' }).Count -gt 0
+$pillRunning = Test-Running 'Global\LiveChatPill'
 if (-not $pillRunning) {
 	Start-Sleep -Seconds 1
 	Start-Process pythonw -ArgumentList "`"$d\live_chat_pill.py`" --dir `"$data`""
