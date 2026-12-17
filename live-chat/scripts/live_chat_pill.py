@@ -125,6 +125,8 @@ class Pill:
 		self.set_metrics()
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
 		self.voice_volume = min(max(saved["voice_volume"], 0), 100) if isinstance(saved.get("voice_volume"), int) else 100  # volume of the agent's voice, set with the speaker bar
+		self.collapsed = False
+		self.seen_turns = None
 		self.resizing = False
 		self.ghost = None
 		self.rebuild_job = None
@@ -187,7 +189,11 @@ class Pill:
 		self.close_btn.create_line(9, 9, 19, 19, fill=FG, width=2)
 		self.close_btn.create_line(19, 9, 9, 19, fill=FG, width=2)
 		self.close_btn.bind("<Button-1>", lambda event: (self.close_and_stop(), "break")[1])
-		self.buttons = [self.close_btn]
+		self.min_btn = tk.Canvas(self.top, width=28, height=28, bg=BG, highlightthickness=0, cursor="hand2")  # collapses the window to its header line
+		self.min_btn.pack(side="right", padx=(10, 0))
+		self.min_btn.bind("<Button-1>", lambda event: (self.toggle_collapsed(), "break")[1])
+		self.draw_min_button()
+		self.buttons = [self.close_btn, self.min_btn]
 		# Right to left: close, speaker level, speaker button, microphone level, microphone button.
 		for attribute, flag, meter_attribute, meter_colour in (("voice_btn", "voice-muted.flag", "voice_level", BLUE), ("mic_btn", "mic-muted.flag", "mic_level", GREEN)):
 			meter = tk.Canvas(self.top, width=METER_WIDTH, height=METER_HEIGHT, bg="#2d3446", highlightthickness=0)
@@ -225,6 +231,8 @@ class Pill:
 		self.menu.add_command(label="Close pill only", command=self.close_pill)
 		self.menu.add_command(label="Close pill and stop listening", command=self.close_and_stop)
 		self.bind_all_children(root)
+		for part in (self.top, self.dot, self.state):  # the title bar shows the four-way arrow, as it moves the window when dragged
+			part.configure(cursor="fleur")
 
 		# Resize grip in the bottom-right corner: drag to change the width and the height of the card area.
 		self.grip = tk.Canvas(root, width=18, height=18, bg=BG, highlightthickness=0, cursor="size_nw_se")
@@ -246,6 +254,8 @@ class Pill:
 		root.update()
 		no_activate(root)
 		self.apply_volume()
+		if saved.get("collapsed"):  # same state as when it was last closed
+			self.toggle_collapsed()
 		self.tick()
 
 	def set_metrics(self):
@@ -335,7 +345,7 @@ class Pill:
 		save_settings(self.folder, {"x": self.root.winfo_x(), "bottom": self.root.winfo_y() + self.root.winfo_height(),
 									"width": self.width, "cards_max": self.cards_max, "fixed_height": self.fixed_height,
 									"mic_muted": os.path.exists(self.flag_path("mic-muted.flag")),
-									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume})
+									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed})
 
 	def stop_speech(self):
 		"""End the speech process that Speak-InPill.ps1 recorded in speaker.pid (the file exists only while it speaks)."""
@@ -531,6 +541,31 @@ class Pill:
 		self.voice_value = 0 if os.path.exists(self.flag_path("voice-muted.flag")) or not active else self.voice_value * 0.82
 		self.voice_level.coords(self.voice_level.bar, 0, 2, self.voice_value * self.voice_volume / 100.0 * METER_WIDTH, METER_HEIGHT - 2)
 
+	def draw_min_button(self):
+		"""A dash to collapse the window, a small square to expand it again."""
+		button = self.min_btn
+		button.delete("all")
+		button.create_oval(1, 1, 27, 27, fill="#2d3446", outline="#46506a")
+		if self.collapsed:
+			button.create_rectangle(9, 9, 19, 19, outline=FG, width=2)
+		else:
+			button.create_line(9, 18, 19, 18, fill=FG, width=2)
+
+	def toggle_collapsed(self):
+		"""Minimize: hide the cards and the resize grip so only the header line remains (the window has no taskbar button to minimize to)."""
+		self.collapsed = not self.collapsed
+		if self.collapsed:
+			self.body.pack_forget()
+			self.grip.place_forget()
+		else:
+			self.body.pack(fill="x", padx=12, pady=(0, 10))
+			self.grip.place(relx=1.0, rely=1.0, anchor="se")
+			self.signature = None
+			self.seen_turns = None
+		self.draw_min_button()
+		self.fit()
+		self.save_state()
+
 	def set_volume(self, event):
 		"""Click or drag the speaker bar to set the volume of the agent's voice (0 to 100 percent, in steps of 5)."""
 		self.voice_volume = min(100, max(0, int(round(event.x * 100.0 / METER_WIDTH / 5.0)) * 5))
@@ -689,6 +724,13 @@ class Pill:
 		else:
 			colour, label = AMBER, "Starting"
 		self.dot.itemconfig(self.dot_item, fill=colour)
+		if self.collapsed:  # minimized: say how many messages arrived since it was collapsed
+			if self.seen_turns is None:
+				self.seen_turns = len(turns)
+			if len(turns) > self.seen_turns:
+				label += "  (%d new)" % (len(turns) - self.seen_turns)
+		else:
+			self.seen_turns = None
 		self.state.config(text=label)
 		peak = float(status.get("peak") or 0.0)
 		mic_muted = os.path.exists(self.flag_path("mic-muted.flag"))
