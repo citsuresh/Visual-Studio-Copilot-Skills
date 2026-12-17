@@ -34,6 +34,27 @@ if (Test-Path $gitInfo) {  # keep the live chat files out of git status without 
 	if ($lines -notcontains '.live-chat/') { Add-Content $exclude '.live-chat/' }
 }
 $listenerAlive = Test-Running 'Global\LiveChatListener'
+# Each live chat gets a session id, written here and, by the agent, into the main chat reply, so the two histories can be matched.
+$sessionsFile = Join-Path $data 'sessions.jsonl'
+function Get-OpenSession {  # the last live chat session that has no end marker yet
+	$open = $null
+	if (Test-Path $sessionsFile) {
+		foreach ($line in Get-Content $sessionsFile) {
+			try { $e = $line | ConvertFrom-Json } catch { continue }
+			if ($e.event -eq 'started') { $open = $e } elseif ($e.event -eq 'ended' -and $open -and $e.id -eq $open.id) { $open = $null }
+		}
+	}
+	return $open
+}
+if (-not $listenerAlive) {
+	$stamp = [DateTime]::UtcNow
+	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner }
+	[IO.File]::AppendAllText($sessionsFile, ($session | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
+	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner"
+} else {
+	$open = Get-OpenSession
+	if ($open) { Write-Output "LIVE CHAT RUNNING id=$($open.id) since $($open.utc)" }
+}
 if (-not $listenerAlive) {
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds"
 	if ($Keep) { $arguments += ' --keep' }
