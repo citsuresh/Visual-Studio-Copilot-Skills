@@ -34,6 +34,11 @@ function Read-Live { try { return ([IO.File]::ReadAllText($livePath)).Trim() } c
 $baseline = Read-Live
 $speechStart = Get-Date
 $interrupted = $false
+# Words of this reply: recognised words that are mostly these are the agent's own voice picked up by the microphone, not the person.
+function Get-Words([string]$s) { @(($s.ToLower() -replace "[^a-z0-9' ]", ' ') -split '\s+' | Where-Object { $_ }) }
+$ownWords = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($w in (Get-Words $Text)) { [void]$ownWords.Add($w) }
+$hits = 0
 try {
 	while (-not $speaker.HasExited) {
 		$muted = Test-Path (Join-Path $Folder 'voice-muted.flag')
@@ -42,7 +47,15 @@ try {
 			$wasMuted = $muted
 		}
 		$live = Read-Live
-		if ($live -and $live -ne $baseline -and @($live -split '\s+').Count -ge 3 -and ((Get-Date) - $speechStart).TotalSeconds -gt 1.0) {  # three words, so a cough or a lone "uh" does not interrupt
+		$real = $false
+		if ($live -and $live -ne $baseline -and ((Get-Date) - $speechStart).TotalSeconds -gt 1.0) {
+			$words = Get-Words $live
+			$foreign = @($words | Where-Object { -not $ownWords.Contains($_) }).Count
+			$real = $words.Count -ge 3 -and $foreign -ge 2  # three words, at least two of them not from this reply: a cough, a lone "uh" or an echo does not interrupt
+		}
+		$hits = if ($real) { $hits + 1 } else { 0 }
+		if ($hits -ge 3) {  # the same condition on three reads in a row (about 0.25 s), so a flicker in the transcript does not interrupt
+			[IO.File]::AppendAllText((Join-Path $Folder 'bargein.log'), ("{0} interrupted by: {1}`n" -f [DateTime]::UtcNow.ToString('HH:mm:ss'), $live))
 			Stop-Process -Id $speaker.Id -Force -ErrorAction SilentlyContinue
 			$interrupted = $true
 			break

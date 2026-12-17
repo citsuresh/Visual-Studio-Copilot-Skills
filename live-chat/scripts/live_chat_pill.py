@@ -439,7 +439,7 @@ class Pill:
 		edge = "#2f6b47" if user else ("#6a4fb0" if working else "#2f5f93")
 		tag = ("You (speaking)" if live else "You") if user else "Copilot"
 		if stamp is not None:
-			tag += "   " + stamp.strftime("%I:%M %p").lstrip("0")
+			tag += "   " + stamp.strftime("%I:%M:%S %p").lstrip("0")
 		shown = text if len(text) <= MAX_CARD_CHARS else "..." + text[-MAX_CARD_CHARS:]
 		tag_item = canvas.create_text(PAD_X, y + TAG_TOP, anchor="nw", text=tag, fill=MUTED, font=self.f_tag, tags=tags)
 		tag_box = canvas.bbox(tag_item)

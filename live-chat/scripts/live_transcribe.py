@@ -310,6 +310,9 @@ def main():
 					elif voiced_seen:
 						silent_chunks += 1
 						if silent_chunks >= pause_chunks:
+							if not worker.partial.strip():  # a noise, or the agent's own voice: nothing was recognised, so keep this session (a restart would leave the listener deaf for about 2 s)
+								voiced_seen, silent_chunks = False, 0
+								continue
 							paused = True
 							break
 					state["silentSeconds"] = round(silent_chunks * BLOCK_FRAMES / SAMPLE_RATE, 2) if voiced_seen else 0.0
