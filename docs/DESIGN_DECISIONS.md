@@ -728,3 +728,10 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Rationale:** The first run on a new machine failed three times in a row (Python 3.14 argparse crash, missing sound package, worker not where expected) and the old starter reported success each time.
 - **Not done on purpose:** the window's minimize behaviour is unchanged; reusing already-installed models is a roadmap item.
 
+## 2026-12-17 - live-chat v3: cancel a waiting sentence with an x
+
+- **Decision:** A waiting card has an x; clicking it appends the sentence's timestamp to `cancelled.txt` in the data folder. `Wait-UserTurn.ps1` and `Watch-Acknowledge.ps1` skip those timestamps, and the pill shows the card dimmed as "You (cancelled)".
+- **Rationale:** The handled marker is a single timestamp, so skipping one sentence in the middle of the queue needs a separate list. A separate file keeps the marker logic unchanged, and the sentence stays in `user_turns.jsonl`, so the history is complete.
+- **Not done on purpose:** no "dismiss all waiting" action, and no x on a card the agent has already picked up.
+
+

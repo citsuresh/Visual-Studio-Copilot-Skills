@@ -42,6 +42,7 @@ MAX_CARD_CHARS = 3000
 MAX_TURNS = 1000
 VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
 PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
+CANCEL_W = 22  # width of the x on a waiting card
 METER_WIDTH = 64  # the microphone and speaker level bars in the header
 METER_HEIGHT = 12
 
@@ -458,8 +459,8 @@ class Pill:
 
 	# ---- drawing on the canvas -------------------------------------------------------------------------------
 
-	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=(), queued=False):
-		"""Draw one card with its top edge at y; returns (the body text item, the card height)."""
+	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=(), queued=False, cancelled=False, cancel_utc=None):
+		"""Draw one card with its top edge at y; returns (the body text item, the card height). cancel_utc: a waiting card gets an x that cancels that sentence."""
 		canvas = self.canvas
 		user = role == "user"
 		fill = LIVE_CARD if live else (USER_CARD if user else (WORK_CARD if working else BOT_CARD))
@@ -468,6 +469,8 @@ class Pill:
 		tag = ("You (speaking)" if live else "You") if user else "Copilot"
 		if queued:  # said, but the agent has not picked it up yet: dimmed
 			fill, text_colour, tag = "#17251d", "#7f9a89", "You (waiting)"
+		if cancelled:  # cancelled with the x: kept in the history, but the agent never receives it
+			fill, text_colour, tag = "#1b1b1b", "#6b6b6b", "You (cancelled)"
 		if stamp is not None:
 			tag += "   " + stamp.strftime("%I:%M:%S %p").lstrip("0")
 		if len(text) <= MAX_CARD_CHARS:
@@ -481,14 +484,34 @@ class Pill:
 		body_item = canvas.create_text(PAD_X, tag_box[3], anchor="nw", text=shown + (" ..." if live else ""), fill=text_colour,
 									   font=self.f_live if live else self.f_body, width=self.card_wrap, tags=tags)
 		body_box = canvas.bbox(body_item)
-		width = max(tag_box[2], body_box[2]) + PAD_X
+		cancel_w = CANCEL_W if cancel_utc else 0
+		width = max(tag_box[2] + cancel_w, body_box[2]) + PAD_X
 		height = body_box[3] + BODY_BOTTOM - y
 		rect = canvas.create_rectangle(0, y, width, y + height, fill=fill, outline=edge, tags=tags)
 		canvas.tag_lower(rect, tag_item)
+		items = [rect, tag_item, body_item]
+		if cancel_utc:
+			self.button_count += 1
+			name = "btn%d" % self.button_count
+			x_box = canvas.create_rectangle(width - cancel_w - 2, y + 2, width - 2, tag_box[3] + 2, fill=fill, outline="", tags=tags + ("button", name))
+			x_text = canvas.create_text(width - cancel_w // 2 - 2, (y + 2 + tag_box[3] + 2) // 2, text="\u2715", fill=MUTED, font=self.f_tag, tags=tags + ("button", name))
+			canvas.tag_bind(name, "<Button-1>", lambda _event, utc=cancel_utc: self.cancel_waiting(utc))
+			canvas.tag_bind(name, "<Enter>", lambda _event: (canvas.config(cursor="hand2"), canvas.itemconfig(x_text, fill=RED)))
+			canvas.tag_bind(name, "<Leave>", lambda _event: (canvas.config(cursor=""), canvas.itemconfig(x_text, fill=MUTED)))
+			items += [x_box, x_text]
 		dx = (self.canvas_w - width - 1) if user else 1  # your cards on the right, Copilot's on the left
-		for item in (rect, tag_item, body_item):
+		for item in items:
 			canvas.move(item, dx, 0)
 		return body_item, height
+
+	def cancel_waiting(self, utc):
+		"""The x on a waiting card: Wait-UserTurn.ps1 and Watch-Acknowledge.ps1 skip this sentence (cancelled.txt), so the agent never receives it."""
+		try:
+			with open(os.path.join(self.folder, "cancelled.txt"), "a", encoding="utf-8") as handle:
+				handle.write(utc + "\n")
+		except OSError:
+			return
+		self.signature = None  # redraw at the next tick
 
 	def draw_date(self, stamp, y):
 		self.canvas.create_text(self.canvas_w // 2, y + 6, anchor="n", font=self.f_date, fill=MUTED,
@@ -530,7 +553,8 @@ class Pill:
 			self.last_day = day
 		if turn["role"] == "marker":
 			return y + self.draw_marker(turn["text"], stamp, y) + GAP
-		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp, queued=bool(turn.get("queued")))
+		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp, queued=bool(turn.get("queued")), cancelled=bool(turn.get("cancelled")),
+									  cancel_utc=turn.get("utc") if turn.get("queued") else None)
 		if turn["role"] == "bot":
 			self.last_bot_item, self.last_bot_string, self.highlight_state = item, turn["text"], None
 		return y + height + GAP
@@ -638,7 +662,7 @@ class Pill:
 				self.drawn_limit = 2 * VISIBLE_CARDS
 				self.full_rebuild = True
 			turns = turns[self.offset:]
-		shown = [(turn["role"], turn["text"], bool(turn.get("queued"))) for turn in turns]
+		shown = [(turn["role"], turn["text"], bool(turn.get("queued")), bool(turn.get("cancelled"))) for turn in turns]
 		incremental = not self.full_rebuild and self.hint_item is None and len(shown) >= len(self.rendered) and shown[:len(self.rendered)] == self.rendered
 		self.full_rebuild = False
 		canvas = self.canvas
@@ -734,16 +758,19 @@ class Pill:
 		if status.get("state") in ("setup-problem", "worker-failed") and status.get("detail"):  # why the listener cannot work (missing model, worker or microphone)
 			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"]})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
+		cancelled = set(read_text(os.path.join(self.folder, "cancelled.txt")).split())  # sentences the person cancelled with the x
 		queued_count = 0
 		for turn in turns:
-			if turn["role"] == "user" and handled and turn["utc"] > handled:
+			if turn["role"] == "user" and turn["utc"] in cancelled:
+				turn["cancelled"] = True
+			elif turn["role"] == "user" and handled and turn["utc"] > handled:
 				turn["queued"] = True
 				queued_count += 1
 		live_text = read_text(os.path.join(self.folder, "live.txt"))
 
 		state = status.get("state", "no status")
 		stale = age_seconds(status.get("updatedUtc")) > 4
-		final_turns = [turn for turn in turns if not turn.get("progress")]  # a progress update does not end the thinking state
+		final_turns = [turn for turn in turns if not turn.get("progress") and not turn.get("cancelled")]  # a progress update does not end the thinking state; a cancelled sentence is not pending
 		pending = bool(final_turns) and final_turns[-1]["role"] == "user"
 		working = pending and turns[-1]["role"] == "bot"  # a progress update was given, so the agent is working, not just thinking
 		self.busy_word = "Working" if working else "Thinking"

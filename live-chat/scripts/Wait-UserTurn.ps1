@@ -16,6 +16,9 @@ $listeningFlag = Join-Path $Folder 'listening.flag'  # fresh while the agent is 
 function Read-Turns {
 	try { return @(Get-Content $turns -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } catch { return @() }
 }
+function Read-Cancelled {
+	try { return @(Get-Content (Join-Path $Folder 'cancelled.txt') -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { $_.Trim() }) } catch { return @() }
+}
 if (-not (Test-Path $marker)) {
 	$last = Read-Turns | Select-Object -Last 1
 	[IO.File]::WriteAllText($marker, $(if ($last) { $last.utc } else { '' }))
@@ -26,10 +29,15 @@ do {
 	$handled = [IO.File]::ReadAllText($marker).Trim()
 	$new = @(Read-Turns | Where-Object { $_.utc -gt $handled })
 	if ($new.Count -gt 0) {
-		[IO.File]::WriteAllText($marker, ($new | Select-Object -Last 1).utc)
-		[IO.File]::WriteAllText((Join-Path $Folder 'acked.txt'), ($new | Select-Object -Last 1).utc)  # handled sentences need no automatic acknowledgement
-		$new | ForEach-Object { $_.text }
-		return
+		$last = ($new | Select-Object -Last 1).utc
+		[IO.File]::WriteAllText($marker, $last)
+		[IO.File]::WriteAllText((Join-Path $Folder 'acked.txt'), $last)  # handled sentences need no automatic acknowledgement
+		$cancelled = @(Read-Cancelled)  # sentences the person cancelled with the x on the waiting card: marked handled, never printed
+		$kept = @($new | Where-Object { $cancelled -notcontains $_.utc })
+		if ($kept.Count -gt 0) {
+			$kept | ForEach-Object { $_.text }
+			return
+		}
 	}
 	if ($NoWait) { return }
 	Start-Sleep -Milliseconds 500

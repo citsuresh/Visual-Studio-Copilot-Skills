@@ -24,7 +24,8 @@ while ($true) {
 		if (([DateTime]::UtcNow - [DateTime]::Parse($status.updatedUtc).ToUniversalTime()).TotalSeconds -gt 60) { break }
 	} catch { }
 	$acked = [IO.File]::ReadAllText($marker).Trim()
-	$new = @(Read-Lines $turns | Where-Object { $_.utc -gt $acked })
+	$cancelled = @(try { Get-Content (Join-Path $Folder 'cancelled.txt') -ErrorAction Stop | ForEach-Object { $_.Trim() } } catch { })  # cancelled with the x on the waiting card: no acknowledgement
+	$new = @(Read-Lines $turns | Where-Object { $_.utc -gt $acked -and $cancelled -notcontains $_.utc })
 	if ($new.Count -gt 0) {
 		$latest = ($new | Select-Object -Last 1).utc
 		$age = ([DateTime]::UtcNow - [DateTime]::Parse($latest).ToUniversalTime()).TotalSeconds
