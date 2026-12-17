@@ -99,4 +99,40 @@ public static class ProcessMute
         }
         catch (Exception) { return -1; }
     }
+
+    // Sets the volume (0.0 to 1.0) of every audio session of one process; returns the number of sessions changed or -1.
+    public static int SetVolume(int processId, float level)
+    {
+        try
+        {
+            IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            IMMDevice device;
+            if (enumerator.GetDefaultAudioEndpoint(0, 1, out device) != 0 || device == null) { return -1; }
+            Guid managerIid = new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
+            object managerObject;
+            if (device.Activate(ref managerIid, 23, IntPtr.Zero, out managerObject) != 0 || managerObject == null) { return -1; }
+            IAudioSessionManager2 manager = (IAudioSessionManager2)managerObject;
+            IAudioSessionEnumerator sessions;
+            if (manager.GetSessionEnumerator(out sessions) != 0 || sessions == null) { return -1; }
+            int count;
+            if (sessions.GetCount(out count) != 0) { return -1; }
+            int changed = 0;
+            Guid none = Guid.Empty;
+            for (int i = 0; i < count; i++)
+            {
+                try
+                {
+                    IAudioSessionControl2 control;
+                    if (sessions.GetSession(i, out control) != 0 || control == null) { continue; }
+                    uint pid;
+                    if (control.GetProcessId(out pid) != 0 || pid != (uint)processId) { continue; }
+                    ISimpleAudioVolume volume = control as ISimpleAudioVolume;
+                    if (volume != null && volume.SetMasterVolume(level, ref none) == 0) { changed++; }
+                }
+                catch (Exception) { }
+            }
+            return changed;
+        }
+        catch (Exception) { return -1; }
+    }
 }

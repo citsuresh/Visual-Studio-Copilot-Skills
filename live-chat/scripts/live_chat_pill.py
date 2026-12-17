@@ -42,6 +42,8 @@ MAX_CARD_CHARS = 600
 MAX_TURNS = 1000
 VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
 PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
+METER_WIDTH = 64  # the microphone and speaker level bars in the header
+METER_HEIGHT = 12
 
 
 def read_jsonl(path):
@@ -122,6 +124,7 @@ class Pill:
 		self.cards_max = min(max(saved["cards_max"], MIN_CARDS), MAX_CARDS) if isinstance(saved.get("cards_max"), int) else DEFAULT_CARDS_MAX
 		self.set_metrics()
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
+		self.voice_volume = min(max(saved["voice_volume"], 0), 100) if isinstance(saved.get("voice_volume"), int) else 100  # volume of the agent's voice, set with the speaker bar
 		self.resizing = False
 		self.ghost = None
 		self.rebuild_job = None
@@ -154,6 +157,8 @@ class Pill:
 		self.last_bot_item = None
 		self.last_bot_string = ""
 		self.highlight_state = None
+		self.voice_value = 0
+		self.last_voice_position = None
 		self.button_count = 0
 		self._drag_ok = True
 		self.root = tk.Tk()
@@ -182,13 +187,24 @@ class Pill:
 		self.close_btn.create_line(9, 9, 19, 19, fill=FG, width=2)
 		self.close_btn.create_line(19, 9, 9, 19, fill=FG, width=2)
 		self.close_btn.bind("<Button-1>", lambda event: (self.close_and_stop(), "break")[1])
-		self.level = tk.Canvas(self.top, width=110, height=8, bg="#2d3446", highlightthickness=0)
-		self.level.pack(side="right")
-		self.level_item = self.level.create_rectangle(0, 0, 0, 8, fill=GREEN, outline="")
 		self.buttons = [self.close_btn]
-		for attribute, flag in (("voice_btn", "voice-muted.flag"), ("mic_btn", "mic-muted.flag")):
+		# Right to left: close, speaker level, speaker button, microphone level, microphone button.
+		for attribute, flag, meter_attribute, meter_colour in (("voice_btn", "voice-muted.flag", "voice_level", BLUE), ("mic_btn", "mic-muted.flag", "mic_level", GREEN)):
+			meter = tk.Canvas(self.top, width=METER_WIDTH, height=METER_HEIGHT, bg="#2d3446", highlightthickness=0)
+			meter.pack(side="right", padx=(0, 6))
+			voice = flag.startswith("voice")
+			if voice:  # the speaker bar is also the volume control: click or drag it
+				meter.track = meter.create_rectangle(0, 2, 0, METER_HEIGHT - 2, fill="#2a4d78", outline="")
+			meter.bar = meter.create_rectangle(0, 2, 0, METER_HEIGHT - 2, fill=meter_colour, outline="")
+			if voice:
+				meter.knob = meter.create_line(0, 0, 0, METER_HEIGHT, fill=FG, width=2)
+				meter.configure(cursor="hand2")
+				meter.bind("<Button-1>", self.set_volume)
+				meter.bind("<B1-Motion>", self.set_volume)
+				self.buttons.append(meter)
+			setattr(self, meter_attribute, meter)
 			button = tk.Canvas(self.top, width=32, height=32, bg=BG, highlightthickness=0, cursor="hand2")
-			button.pack(side="right", padx=(0, 8))
+			button.pack(side="right", padx=(0, 4))
 			button.bind("<Button-1>", lambda event, name=flag: (self.toggle_flag(name), "break")[1])
 			setattr(self, attribute, button)
 			self.buttons.append(button)
@@ -229,6 +245,7 @@ class Pill:
 		root.geometry("%dx%d+%d+%d" % (self.width, root.winfo_reqheight(), x, y))
 		root.update()
 		no_activate(root)
+		self.apply_volume()
 		self.tick()
 
 	def set_metrics(self):
@@ -318,7 +335,7 @@ class Pill:
 		save_settings(self.folder, {"x": self.root.winfo_x(), "bottom": self.root.winfo_y() + self.root.winfo_height(),
 									"width": self.width, "cards_max": self.cards_max, "fixed_height": self.fixed_height,
 									"mic_muted": os.path.exists(self.flag_path("mic-muted.flag")),
-									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag"))})
+									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume})
 
 	def stop_speech(self):
 		"""End the speech process that Speak-InPill.ps1 recorded in speaker.pid (the file exists only while it speaks)."""
@@ -504,6 +521,34 @@ class Pill:
 		self.full_rebuild = True
 		self.signature = None
 
+	def update_voice_level(self, speaking):
+		"""Speaker meter: it jumps with every word the agent speaks (speaking.json) and falls back between words; it stays empty while the voice is muted."""
+		active = not speaking.get("done") and age_seconds(speaking.get("utc")) < 2
+		position = (speaking.get("pos"), speaking.get("len")) if active else None
+		if position is not None and position != self.last_voice_position:
+			self.voice_value = 0.95 if self.voice_value < 0.7 else 0.6  # alternate a little, so it reads as sound rather than a steady bar
+		self.last_voice_position = position
+		self.voice_value = 0 if os.path.exists(self.flag_path("voice-muted.flag")) or not active else self.voice_value * 0.82
+		self.voice_level.coords(self.voice_level.bar, 0, 2, self.voice_value * self.voice_volume / 100.0 * METER_WIDTH, METER_HEIGHT - 2)
+
+	def set_volume(self, event):
+		"""Click or drag the speaker bar to set the volume of the agent's voice (0 to 100 percent, in steps of 5)."""
+		self.voice_volume = min(100, max(0, int(round(event.x * 100.0 / METER_WIDTH / 5.0)) * 5))
+		self.apply_volume()
+		return "break"
+
+	def apply_volume(self):
+		"""Write the volume for Speak-InPill.ps1 (voice-volume.txt), draw it on the speaker bar and remember it."""
+		try:
+			with open(self.flag_path("voice-volume.txt"), "w", encoding="utf-8") as handle:
+				handle.write(str(self.voice_volume))
+		except OSError:
+			pass
+		width = self.voice_volume * METER_WIDTH / 100.0
+		self.voice_level.coords(self.voice_level.track, 0, 2, width, METER_HEIGHT - 2)
+		self.voice_level.coords(self.voice_level.knob, min(width, METER_WIDTH - 1), 0, min(width, METER_WIDTH - 1), METER_HEIGHT)
+		self.save_state()
+
 	def update_highlight(self, speaking):
 		"""Highlight the word Copilot is saying now (speaking.json, written by Speak-InPill.ps1) as the canvas selection."""
 		item = self.last_bot_item
@@ -646,8 +691,9 @@ class Pill:
 		self.dot.itemconfig(self.dot_item, fill=colour)
 		self.state.config(text=label)
 		peak = float(status.get("peak") or 0.0)
-		self.level.coords(self.level_item, 0, 0, min(1.0, peak * 4) * 110, 8)
-		self.level.itemconfig(self.level_item, fill=GREEN if peak > 0.02 else MUTED)
+		mic_muted = os.path.exists(self.flag_path("mic-muted.flag"))
+		self.mic_level.coords(self.mic_level.bar, 0, 2, 0 if mic_muted else min(1.0, peak * 4) * METER_WIDTH, METER_HEIGHT - 2)
+		self.mic_level.itemconfig(self.mic_level.bar, fill=GREEN if peak > 0.02 else MUTED)
 
 		at_bottom = self.canvas.yview()[1] >= 0.98  # follow new messages unless the user scrolled up
 		signature = (len(turns), turns[-1]["text"] if turns else "", colour == GREEN, pending, working)
@@ -656,7 +702,9 @@ class Pill:
 			self.rebuild(turns, "Say something. I am listening." if colour == GREEN else "", pending)
 			at_bottom = self.page_end is None  # while reading an earlier page the view stays where it is
 		self.sync_tail(pending, live_text)
-		self.update_highlight(read_json(os.path.join(self.folder, "speaking.json")))
+		speaking = read_json(os.path.join(self.folder, "speaking.json"))
+		self.update_highlight(speaking)
+		self.update_voice_level(speaking)
 		if self.think_item is not None:
 			self.canvas.itemconfig(self.think_item, text=self.busy_word + "." * (1 + int(time.time() * 2.5) % 3))
 		self.fit()

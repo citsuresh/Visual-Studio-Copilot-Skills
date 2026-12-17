@@ -39,8 +39,20 @@ function Get-Words([string]$s) { @(($s.ToLower() -replace "[^a-z0-9' ]", ' ') -s
 $ownWords = New-Object 'System.Collections.Generic.HashSet[string]'
 foreach ($w in (Get-Words $Text)) { [void]$ownWords.Add($w) }
 $hits = 0
+# The speaker bar of the pill is the volume control: it writes 0 to 100 to voice-volume.txt, applied to this speech's audio session as it changes.
+$volumeFile = Join-Path $Folder 'voice-volume.txt'
+function Read-Volume { try { return [math]::Min(100, [math]::Max(0, [int]([IO.File]::ReadAllText($volumeFile).Trim()))) } catch { return 100 } }
+$appliedVolume = -1
+$lastApply = [DateTime]::MinValue
 try {
 	while (-not $speaker.HasExited) {
+		$volume = Read-Volume
+		$starting = ((Get-Date) - $speechStart).TotalSeconds -lt 5  # the audio session appears only when speech starts, so keep trying for a few seconds
+		if ($volume -ne $appliedVolume -or ($starting -and ((Get-Date) - $lastApply).TotalMilliseconds -gt 400)) {
+			[void][ProcessMute]::SetVolume($speaker.Id, [single]($volume / 100.0))
+			$appliedVolume = $volume
+			$lastApply = Get-Date
+		}
 		$muted = Test-Path (Join-Path $Folder 'voice-muted.flag')
 		if ($muted -or $wasMuted) {
 			[void][ProcessMute]::SetMute($speaker.Id, $muted)  # repeated while muted, because the audio session appears only when speech starts
