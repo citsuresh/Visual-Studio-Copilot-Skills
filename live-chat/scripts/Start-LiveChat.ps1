@@ -1,5 +1,6 @@
 param(
-	[switch]$Keep,                 # keep the existing conversation instead of starting with an empty one
+	[switch]$Clear,                # start this chat's conversation empty (by default it continues where the last live chat of this chat ended)
+	[string]$Chat = '',            # id of the main chat this live chat belongs to (default: the chat whose event log was written last)
 	[int]$MaxSeconds = 3600,
 	[double]$PauseSeconds = 2.0,
 	[string]$Owner = '',           # which chat owns the live chat (default: the git root, else the folder, the agent works in)
@@ -10,7 +11,13 @@ param(
 $d = $PSScriptRoot  # the scripts; conversation files and settings live in the data folder of the repo
 if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
 $Owner = "$Owner".Trim()
-$data = Join-Path $Owner '.live-chat'  # per repo, so it is clear which conversation belongs to which repo
+$Chat = "$Chat".Trim()
+if (-not $Chat) {  # the start command itself was just logged in the event log of its own chat, so that log is the newest
+	$logs = Join-Path $env:LOCALAPPDATA 'Microsoft\VisualStudio\CopilotCli\session-state'
+	$newest = @(Get-ChildItem $logs -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-Item (Join-Path $_.FullName 'events.jsonl') -ErrorAction SilentlyContinue } | Sort-Object LastWriteTimeUtc -Descending) | Select-Object -First 1
+	$Chat = if ($newest) { $newest.Directory.Name } else { 'no-chat' }
+}
+$data = Join-Path (Join-Path $Owner '.live-chat') $Chat  # one folder per main chat: every live chat started from that chat continues the same conversation
 $shared = Join-Path $env:USERPROFILE '.copilot\live-chat'  # machine wide: only the pointer to the active live chat
 function Test-Running([string]$mutexName) {  # the listener and the window each hold a named mutex while they run (the standard single-instance method)
 	$m = $null
@@ -24,9 +31,9 @@ if ($active -and $active.dataFolder -and ($active.dataFolder -ne $data) -and (Te
 	Write-Output "Live chat is already active for $($active.owner). Close it (the X on its window) before starting it here."
 	exit 3
 }
-if ($CheckOnly) { Write-Output "OK: live chat may start for $Owner (data folder $data)."; exit 0 }
+if ($CheckOnly) { Write-Output "OK: live chat may start for $Owner, chat $Chat (data folder $data)."; exit 0 }
 New-Item -ItemType Directory $data, $shared -Force | Out-Null
-[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
 $gitInfo = Join-Path $Owner '.git\info'
 if (Test-Path $gitInfo) {  # keep the live chat files out of git status without touching a tracked file
 	$exclude = Join-Path $gitInfo 'exclude'
@@ -48,16 +55,21 @@ function Get-OpenSession {  # the last live chat session that has no end marker 
 }
 if (-not $listenerAlive) {
 	$stamp = [DateTime]::UtcNow
-	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner }
+	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner; chat = $Chat }
 	[IO.File]::AppendAllText($sessionsFile, ($session | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
-	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner"
+	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner chat=$Chat"
 } else {
 	$open = Get-OpenSession
 	if ($open) { Write-Output "LIVE CHAT RUNNING id=$($open.id) since $($open.utc)" }
 }
 if (-not $listenerAlive) {
+	if ($Clear) {  # nothing is deleted: the current conversation files are copied to archive\<time> before the listener empties them
+		$archive = Join-Path $data ('archive\' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
+		New-Item -ItemType Directory $archive -Force | Out-Null
+		foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt') { if (Test-Path (Join-Path $data $name)) { Copy-Item (Join-Path $data $name) $archive } }
+	}
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds"
-	if ($Keep) { $arguments += ' --keep' }
+	if (-not $Clear) { $arguments += ' --keep' }
 	Start-Process python -ArgumentList $arguments -WindowStyle Hidden
 	Write-Output 'Listener started.'
 } else { Write-Output 'Listener already running.' }

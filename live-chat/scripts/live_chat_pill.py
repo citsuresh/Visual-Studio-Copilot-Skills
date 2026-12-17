@@ -5,7 +5,7 @@ Cards, newest at the bottom: your speech (green, right), Copilot's speech (blue,
 sentence you are saying right now. Always on top, never takes keyboard focus, semi-transparent.
 The cards are drawn directly on one canvas (not as one window per card), so scrolling and adding cards do not flicker.
   - Drag with the left mouse button to move it.
-  - Right-click: Stop listening (creates stop.flag), Clear conversation, Close pill.
+  - Right-click: Stop listening (creates stop.flag), Clear view (hides the cards shown so far; the files keep them), Close pill.
 Reads status.json, user_turns.jsonl, assistant_turns.jsonl and live.txt from the same folder (or --dir).
 """
 import argparse
@@ -38,7 +38,7 @@ MIN_WIDTH, MAX_WIDTH = 380, 1300
 DEFAULT_CARDS_MAX = 520   # height of the card area before it scrolls; changed by the resize grip
 MIN_CARDS, MAX_CARDS = 120, 900
 MAX_HEIGHT = 720
-MAX_CARD_CHARS = 600
+MAX_CARD_CHARS = 3000
 MAX_TURNS = 1000
 VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
 PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
@@ -126,6 +126,7 @@ class Pill:
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
 		self.voice_volume = min(max(saved["voice_volume"], 0), 100) if isinstance(saved.get("voice_volume"), int) else 100  # volume of the agent's voice, set with the speaker bar
 		self.collapsed = False
+		self.hidden_before = ""  # "Clear view": cards up to this time are not shown, until the pill is closed; the files keep them
 		self.seen_turns = None
 		self.resizing = False
 		self.ghost = None
@@ -226,7 +227,7 @@ class Pill:
 
 		self.menu = tk.Menu(root, tearoff=0)
 		self.menu.add_command(label="Stop listening", command=self.stop_listening)
-		self.menu.add_command(label="Clear conversation", command=self.clear_conversation)
+		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
 		self.menu.add_command(label="Close pill only", command=self.close_pill)
 		self.menu.add_command(label="Close pill and stop listening", command=self.close_and_stop)
@@ -426,11 +427,11 @@ class Pill:
 			pass
 
 	def clear_conversation(self):
-		for name in ("user_turns.jsonl", "assistant_turns.jsonl", "live.txt"):
-			try:
-				open(os.path.join(self.folder, name), "w").close()
-			except OSError:
-				pass
+		"""Hide the cards shown so far; the conversation files are not changed."""
+		self.hidden_before = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+		self.page_end = None
+		self.full_rebuild = True
+		self.signature = None
 
 	def fit(self):
 		"""Size the card area to its content (up to the maximum, then it scrolls) with hysteresis so it does not jitter."""
@@ -469,7 +470,12 @@ class Pill:
 			fill, text_colour, tag = "#17251d", "#7f9a89", "You (waiting)"
 		if stamp is not None:
 			tag += "   " + stamp.strftime("%I:%M:%S %p").lstrip("0")
-		shown = text if len(text) <= MAX_CARD_CHARS else "..." + text[-MAX_CARD_CHARS:]
+		if len(text) <= MAX_CARD_CHARS:
+			shown = text
+		elif user:  # the sentence being spoken: the newest words matter
+			shown = "..." + text[-MAX_CARD_CHARS:]
+		else:  # Copilot's card: cut at the end, so the word highlight (offsets into the full text) stays right
+			shown = text[:MAX_CARD_CHARS] + "..."
 		tag_item = canvas.create_text(PAD_X, y + TAG_TOP, anchor="nw", text=tag, fill=MUTED, font=self.f_tag, tags=tags)
 		tag_box = canvas.bbox(tag_item)
 		body_item = canvas.create_text(PAD_X, tag_box[3], anchor="nw", text=shown + (" ..." if live else ""), fill=text_colour,
@@ -488,6 +494,18 @@ class Pill:
 		self.canvas.create_text(self.canvas_w // 2, y + 6, anchor="n", font=self.f_date, fill=MUTED,
 								text="%s, %d %s" % (stamp.strftime("%A"), stamp.day, stamp.strftime("%B %Y")))
 		return self.f_date.metrics("linespace") + 8
+
+	def draw_marker(self, text, stamp, y):
+		"""A divider with a text in the middle: where a live chat started or ended; returns its height."""
+		canvas = self.canvas
+		label = text + ("   " + stamp.strftime("%I:%M:%S %p").lstrip("0") if stamp is not None else "")
+		item = canvas.create_text(self.canvas_w // 2, y + 4, anchor="n", font=self.f_date, fill=BLUE, text=label, width=self.canvas_w - 40, justify="center")
+		box = canvas.bbox(item)
+		middle = (box[1] + box[3]) // 2
+		if box[0] - 8 > 6:
+			canvas.create_line(6, middle, box[0] - 8, middle, fill=MUTED)
+			canvas.create_line(box[2] + 8, middle, self.canvas_w - 6, middle, fill=MUTED)
+		return box[3] - y + 4
 
 	def draw_button(self, text, command, y):
 		"""A full-width page button; clicking it runs command."""
@@ -510,6 +528,8 @@ class Pill:
 			if day != self.last_day and (self.last_day is not None or day != datetime.now().astimezone().date()):
 				y += self.draw_date(stamp, y)
 			self.last_day = day
+		if turn["role"] == "marker":
+			return y + self.draw_marker(turn["text"], stamp, y) + GAP
 		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp, queued=bool(turn.get("queued")))
 		if turn["role"] == "bot":
 			self.last_bot_item, self.last_bot_string, self.highlight_state = item, turn["text"], None
@@ -642,7 +662,7 @@ class Pill:
 				left = total - self.page_end
 				text = "\u25bc  Show %d newer cards" % VISIBLE_CARDS if left > VISIBLE_CARDS else "\u25bc  Back to the latest cards"
 				y += self.draw_button(text, self.show_newer, y) + GAP
-			if not shown and hint and not pending:
+			if not any(item[0] != "marker" for item in shown) and hint and not pending:
 				self.hint_item = canvas.create_text(4, y, anchor="nw", text=hint, fill=MUTED, font=self.f_body)
 				y += self.f_body.metrics("linespace") + 8
 			self.cards_h = y
@@ -689,11 +709,26 @@ class Pill:
 			except tk.TclError:
 				pass
 
+	def session_markers(self):
+		"""Divider cards from sessions.jsonl (written by Start-LiveChat.ps1 and Stop-LiveChat.ps1)."""
+		markers, started = [], {}
+		for row in read_jsonl(os.path.join(self.folder, "sessions.jsonl")):
+			utc, name = row.get("utc", ""), row.get("id", "")
+			if row.get("event") == "started":
+				started[name] = utc
+				markers.append({"role": "marker", "utc": utc, "text": "Live chat started  " + name})
+			elif row.get("event") == "ended":
+				begin, end = local_stamp(started.get(name, "")), local_stamp(utc)
+				length = "  " + "%d min" % round((end - begin).total_seconds() / 60) if begin is not None and end is not None else ""
+				markers.append({"role": "marker", "utc": utc, "text": "Live chat ended  %s%s  (%s sentences, %s cards)" % (name, length, row.get("userSentences", "?"), row.get("agentCards", "?"))})
+		return markers
+
 	def tick_body(self):
 		status = read_json(os.path.join(self.folder, "status.json"))
 		users = [{"role": "user", "utc": row.get("utc", ""), "text": row.get("text", "")} for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl"))]
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
-		turns = sorted(users + bots, key=lambda turn: turn["utc"])
+		turns = [turn for turn in sorted(users + bots, key=lambda turn: turn["utc"]) if turn["utc"] > self.hidden_before]
+		items = sorted(turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before], key=lambda turn: turn["utc"])  # the cards plus a divider where each live chat started or ended
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
 		queued_count = 0
 		for turn in turns:
@@ -748,10 +783,10 @@ class Pill:
 		self.mic_level.itemconfig(self.mic_level.bar, fill=GREEN if peak > 0.02 else MUTED)
 
 		at_bottom = self.canvas.yview()[1] >= 0.98  # follow new messages unless the user scrolled up
-		signature = (len(turns), turns[-1]["text"] if turns else "", colour == GREEN, pending, working, queued_count)
+		signature = (len(items), items[-1]["text"] if items else "", colour == GREEN, pending, working, queued_count)
 		if signature != self.signature:
 			self.signature = signature
-			self.rebuild(turns, "Say something. I am listening." if colour == GREEN else "", pending)
+			self.rebuild(items, "Say something. I am listening." if colour == GREEN else "", pending)
 			at_bottom = self.page_end is None  # while reading an earlier page the view stays where it is
 		self.sync_tail(pending, live_text)
 		speaking = read_json(os.path.join(self.folder, "speaking.json"))

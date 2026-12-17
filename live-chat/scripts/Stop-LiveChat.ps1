@@ -1,11 +1,14 @@
 param(
-	[string]$Owner = ''  # which chat's live chat to stop (default: the git root, else the current folder)
+	[string]$Owner = '',  # which repo's live chat to stop (default: the git root, else the current folder)
+	[string]$Data = ''    # the data folder to stop (default: the active live chat of that repo, from the pointer file)
 )
 # Stops the live chat of this repo (listener, speech model, window, acknowledger), writes the end marker to
 # sessions.jsonl and prints the marker line that the agent puts into the main chat reply.
 if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
 $Owner = "$Owner".Trim()
-$data = Join-Path $Owner '.live-chat'
+$data = Join-Path $Owner '.live-chat'  # the layout before one folder per chat
+try { $active = Get-Content (Join-Path $env:USERPROFILE '.copilot\live-chat\active.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $active = $null }
+if ($Data) { $data = $Data } elseif ($active -and $active.owner -eq $Owner -and $active.dataFolder -and (Test-Path $active.dataFolder)) { $data = $active.dataFolder }
 $sessionsFile = Join-Path $data 'sessions.jsonl'
 if (-not (Test-Path $data)) { Write-Output "No live chat folder for $Owner."; exit 1 }
 
@@ -46,4 +49,4 @@ $sentences = Count-Since 'user_turns.jsonl'
 $cards = Count-Since 'assistant_turns.jsonl'
 $closing = [pscustomobject]@{ event = 'ended'; id = $open.id; utc = $end; userSentences = $sentences; agentCards = $cards }
 [IO.File]::AppendAllText($sessionsFile, ($closing | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
-Write-Output "LIVE CHAT ENDED id=$($open.id) from $($open.utc) to $end repo=$Owner ($sentences spoken sentences, $cards agent cards; files in $data)"
+Write-Output "LIVE CHAT ENDED id=$($open.id) from $($open.utc) to $end repo=$Owner chat=$($open.chat) ($sentences spoken sentences, $cards agent cards; files in $data)"
