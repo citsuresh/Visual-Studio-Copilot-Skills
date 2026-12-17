@@ -457,7 +457,7 @@ class Pill:
 
 	# ---- drawing on the canvas -------------------------------------------------------------------------------
 
-	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=()):
+	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=(), queued=False):
 		"""Draw one card with its top edge at y; returns (the body text item, the card height)."""
 		canvas = self.canvas
 		user = role == "user"
@@ -465,6 +465,8 @@ class Pill:
 		text_colour = USER_TEXT if user else (WORK_TEXT if working else BOT_TEXT)
 		edge = "#2f6b47" if user else ("#6a4fb0" if working else "#2f5f93")
 		tag = ("You (speaking)" if live else "You") if user else "Copilot"
+		if queued:  # said, but the agent has not picked it up yet: dimmed
+			fill, text_colour, tag = "#17251d", "#7f9a89", "You (waiting)"
 		if stamp is not None:
 			tag += "   " + stamp.strftime("%I:%M:%S %p").lstrip("0")
 		shown = text if len(text) <= MAX_CARD_CHARS else "..." + text[-MAX_CARD_CHARS:]
@@ -508,7 +510,7 @@ class Pill:
 			if day != self.last_day and (self.last_day is not None or day != datetime.now().astimezone().date()):
 				y += self.draw_date(stamp, y)
 			self.last_day = day
-		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp)
+		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp, queued=bool(turn.get("queued")))
 		if turn["role"] == "bot":
 			self.last_bot_item, self.last_bot_string, self.highlight_state = item, turn["text"], None
 		return y + height + GAP
@@ -616,7 +618,7 @@ class Pill:
 				self.drawn_limit = 2 * VISIBLE_CARDS
 				self.full_rebuild = True
 			turns = turns[self.offset:]
-		shown = [(turn["role"], turn["text"]) for turn in turns]
+		shown = [(turn["role"], turn["text"], bool(turn.get("queued"))) for turn in turns]
 		incremental = not self.full_rebuild and self.hint_item is None and len(shown) >= len(self.rendered) and shown[:len(self.rendered)] == self.rendered
 		self.full_rebuild = False
 		canvas = self.canvas
@@ -692,6 +694,12 @@ class Pill:
 		users = [{"role": "user", "utc": row.get("utc", ""), "text": row.get("text", "")} for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl"))]
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
 		turns = sorted(users + bots, key=lambda turn: turn["utc"])
+		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
+		queued_count = 0
+		for turn in turns:
+			if turn["role"] == "user" and handled and turn["utc"] > handled:
+				turn["queued"] = True
+				queued_count += 1
 		live_text = read_text(os.path.join(self.folder, "live.txt"))
 
 		state = status.get("state", "no status")
@@ -724,6 +732,8 @@ class Pill:
 		else:
 			colour, label = AMBER, "Starting"
 		self.dot.itemconfig(self.dot_item, fill=colour)
+		if queued_count:
+			label += "  (%d waiting)" % queued_count
 		if self.collapsed:  # minimized: say how many messages arrived since it was collapsed
 			if self.seen_turns is None:
 				self.seen_turns = len(turns)
@@ -738,7 +748,7 @@ class Pill:
 		self.mic_level.itemconfig(self.mic_level.bar, fill=GREEN if peak > 0.02 else MUTED)
 
 		at_bottom = self.canvas.yview()[1] >= 0.98  # follow new messages unless the user scrolled up
-		signature = (len(turns), turns[-1]["text"] if turns else "", colour == GREEN, pending, working)
+		signature = (len(turns), turns[-1]["text"] if turns else "", colour == GREEN, pending, working, queued_count)
 		if signature != self.signature:
 			self.signature = signature
 			self.rebuild(turns, "Say something. I am listening." if colour == GREEN else "", pending)
