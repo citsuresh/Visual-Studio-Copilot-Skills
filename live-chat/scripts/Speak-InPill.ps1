@@ -67,4 +67,10 @@ try {
 	Remove-Item $pidFile -ErrorAction SilentlyContinue
 	try { $lock.ReleaseMutex() } catch { }
 }
-if ($interrupted) { Write-Output 'Interrupted by the user.' }
+if ($interrupted) {
+	Write-Output 'Interrupted by the user.'
+	try {  # the part of the reply that was not spoken yet, so the agent can offer a short summary of it
+		$spoken = Get-Content (Join-Path $Folder 'speaking.json') -Raw | ConvertFrom-Json
+		if ($spoken.text -eq $Text -and $spoken.pos -lt $Text.Length) { Write-Output ('Unspoken: ' + $Text.Substring([int]$spoken.pos)) }
+	} catch { }
+}

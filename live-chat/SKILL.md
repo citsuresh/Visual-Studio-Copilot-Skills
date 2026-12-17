@@ -43,7 +43,7 @@ All audio stays on the machine. Conversation files and settings are written to `
 
 Repeat until the person ends the conversation:
 
-1. Speak and show a reply: `& "<skill>\scripts\Speak-InPill.ps1" -Text "<what to say>"`. It blocks until the speech ends or is interrupted, and prints `Interrupted by the user.` in that case.
+1. Speak and show a reply: `& "<skill>\scripts\Speak-InPill.ps1" -Text "<what to say>"`. It blocks until the speech ends or is interrupted, and prints `Interrupted by the user.` in that case, followed by `Unspoken: <the rest of the reply>`; after answering the interruption, offer a one-sentence summary of that rest instead of leaving it unfinished.
 2. Get the person's next finished sentence with `& "<skill>\scripts\Wait-UserTurn.ps1"` (it waits up to 150 s; `-NoWait` returns at once). It prints every sentence not yet handled, one per line, and marks them handled in `handled.txt` by timestamp, so a sentence said while the agent was speaking or working is never missed (an earlier loop that counted lines after speaking lost two). **Also run `Wait-UserTurn.ps1 -NoWait` after every long tool call or piece of work, and before the final reply**, and answer anything new. A finished sentence is written about 2 s after the person stops speaking.
 3. Act on it and go back to step 1. If nothing arrives within the wait, listen again; say nothing. If the listener has stopped (`status.json` stale for more than 10 s, or state `stopped`), say so in the written reply and offer to restart it.
 

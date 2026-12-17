@@ -15,3 +15,4 @@ Edited deliberately when priorities change — not automatically overwritten eac
 - Consider a minimum toolkit version per skill in `skills-index.json`.
 - `live-chat`: a settings dialog in the pill (font size, number of cards per page, pause length, colours); the person suggested a smaller default font on 2026-12-17.
 - `live-chat`: a separate data folder per chat, so two chats using live chat at the same time do not share one conversation.
+- `live-chat`: echo cancellation, so the agent's own voice is removed from the microphone signal before transcription (today the listener only ignores recognised words that belong to the reply being spoken, and the pill, the listener and the speech process share one audio path).
