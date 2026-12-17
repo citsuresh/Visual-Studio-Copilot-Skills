@@ -1,0 +1,57 @@
+param(
+	[Parameter(Mandatory)][string]$Text,
+	[switch]$Progress,  # a short update while work continues: the pill keeps showing Thinking until a reply without this switch
+	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat')
+)
+# Adds Copilot's reply as a blue card in the live conversation pill (assistant_turns.jsonl), then speaks it with the read-aloud script.
+$ErrorActionPreference = 'Stop'
+$entry = [ordered]@{ utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); text = $Text }
+if ($Progress) { $entry.progress = $true }
+$line = ([pscustomobject]$entry) | ConvertTo-Json -Compress
+[IO.File]::AppendAllText((Join-Path $Folder 'assistant_turns.jsonl'), $line + "`n", (New-Object Text.UTF8Encoding($false)))
+if (Test-Path (Join-Path $Folder 'voice-muted.flag')) { Write-Output 'Voice muted: shown in the pill only.'; return }
+# Speak in a child process so the pill's Voice button can mute it, and so the spoken word can be written to speaking.json (highlighted in the pill).
+$speakScript = Join-Path $env:USERPROFILE '.copilot\skills\read-aloud\scripts\Speak-Text.ps1'
+$talkSource = (Join-Path $PSScriptRoot 'Talk.cs').Replace("'", "''")
+$speakingFile = (Join-Path $Folder 'speaking.json').Replace("'", "''")
+$quoted = $Text.Replace("'", "''")
+# One voice at a time: the automatic acknowledgement and a reply wait for each other instead of overlapping.
+$lock = New-Object Threading.Mutex($false, 'Global\LiveChatSpeech')
+$locked = $false
+try { $locked = $lock.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $locked = $true }
+if (-not $locked) { Write-Output 'Another speech is running: shown in the pill only.'; return }
+$command = "try { Add-Type -ReferencedAssemblies System.Speech -TypeDefinition (Get-Content -Raw '$talkSource'); [Talk]::Say('$quoted', '$speakingFile') } catch { & '$($speakScript.Replace("'", "''"))' -Text '$quoted' }"
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+$speaker = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -WindowStyle Hidden -PassThru
+# The Voice button mutes only this speech process's audio session. Speech keeps running silently while muted and is heard again after unmuting.
+if (-not ('ProcessMute' -as [type])) { Add-Type -TypeDefinition (Get-Content (Join-Path $PSScriptRoot 'ProcessMute.cs') -Raw) }
+$wasMuted = $false
+$pidFile = Join-Path $Folder 'speaker.pid'  # lets the pill's close button stop the speech
+[IO.File]::WriteAllText($pidFile, [string]$speaker.Id)
+# Barge-in: when the listener recognises new words from the user (live.txt) while this speech runs, stop speaking at once.
+$livePath = Join-Path $Folder 'live.txt'
+function Read-Live { try { return ([IO.File]::ReadAllText($livePath)).Trim() } catch { return $null } }
+$baseline = Read-Live
+$speechStart = Get-Date
+$interrupted = $false
+try {
+	while (-not $speaker.HasExited) {
+		$muted = Test-Path (Join-Path $Folder 'voice-muted.flag')
+		if ($muted -or $wasMuted) {
+			[void][ProcessMute]::SetMute($speaker.Id, $muted)  # repeated while muted, because the audio session appears only when speech starts
+			$wasMuted = $muted
+		}
+		$live = Read-Live
+		if ($live -and $live -ne $baseline -and @($live -split '\s+').Count -ge 3 -and ((Get-Date) - $speechStart).TotalSeconds -gt 1.0) {  # three words, so a cough or a lone "uh" does not interrupt
+			Stop-Process -Id $speaker.Id -Force -ErrorAction SilentlyContinue
+			$interrupted = $true
+			break
+		}
+		if (-not $live) { $baseline = $live }
+		Start-Sleep -Milliseconds 80
+	}
+} finally {
+	Remove-Item $pidFile -ErrorAction SilentlyContinue
+	try { $lock.ReleaseMutex() } catch { }
+}
+if ($interrupted) { Write-Output 'Interrupted by the user.' }

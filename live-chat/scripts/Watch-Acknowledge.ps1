@@ -1,0 +1,39 @@
+param(
+	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat'),
+	[double]$GraceSeconds = 3.0
+)
+# Runs beside the live chat. When the person finishes a sentence and the agent is neither listening (Wait-UserTurn.ps1 keeps listening.flag fresh)
+# nor already replying, it says a short acknowledgement at once, so the person knows the question was heard while the agent is busy.
+$turns = Join-Path $Folder 'user_turns.jsonl'
+$assistant = Join-Path $Folder 'assistant_turns.jsonl'
+$marker = Join-Path $Folder 'acked.txt'
+$listening = Join-Path $Folder 'listening.flag'
+$speak = Join-Path $PSScriptRoot 'Speak-InPill.ps1'
+function Read-Lines([string]$path) { try { return @(Get-Content $path -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } catch { return @() } }
+if (-not (Test-Path $marker)) { $last = Read-Lines $turns | Select-Object -Last 1; [IO.File]::WriteAllText($marker, $(if ($last) { $last.utc } else { '' })) }
+$phrases = @('Noted. I will answer after this step.', 'Heard you. I will come back to that in a moment.', 'Got it. Answering as soon as this step is done.')
+$n = 0
+while ($true) {
+	try {
+		$status = Get-Content (Join-Path $Folder 'status.json') -Raw | ConvertFrom-Json
+		if ($status.state -eq 'stopped') { break }
+		if (([DateTime]::UtcNow - [DateTime]::Parse($status.updatedUtc).ToUniversalTime()).TotalSeconds -gt 60) { break }
+	} catch { }
+	$acked = [IO.File]::ReadAllText($marker).Trim()
+	$new = @(Read-Lines $turns | Where-Object { $_.utc -gt $acked })
+	if ($new.Count -gt 0) {
+		$latest = ($new | Select-Object -Last 1).utc
+		$age = ([DateTime]::UtcNow - [DateTime]::Parse($latest).ToUniversalTime()).TotalSeconds
+		if ($age -ge $GraceSeconds) {
+			[IO.File]::WriteAllText($marker, $latest)
+			$replied = @(Read-Lines $assistant | Where-Object { $_.utc -gt $latest }).Count -gt 0
+			$agentListening = (Test-Path $listening) -and (((Get-Date) - (Get-Item $listening).LastWriteTime).TotalSeconds -lt 4)
+			$speaking = Test-Path (Join-Path $Folder 'speaker.pid')
+			if (-not $replied -and -not $agentListening -and -not $speaking) {
+				& $speak -Progress -Folder $Folder -Text $phrases[$n % $phrases.Count]
+				$n++
+			}
+		}
+	}
+	Start-Sleep -Milliseconds 700
+}

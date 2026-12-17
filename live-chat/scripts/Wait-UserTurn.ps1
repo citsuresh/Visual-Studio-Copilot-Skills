@@ -1,0 +1,32 @@
+param(
+	[int]$TimeoutSeconds = 150,
+	[switch]$NoWait,  # return at once with whatever is unhandled
+	[string]$Folder = (Join-Path $env:USERPROFILE '.copilot\live-chat')
+)
+# Prints the person's finished sentences that the agent has not handled yet, one per line, then marks them handled.
+# Waits up to $TimeoutSeconds for a new one. Because the marker is a timestamp (handled.txt), not a count taken before speaking,
+# a sentence said while the agent was speaking or working is never missed.
+$turns = Join-Path $Folder 'user_turns.jsonl'
+$marker = Join-Path $Folder 'handled.txt'
+$listeningFlag = Join-Path $Folder 'listening.flag'  # fresh while the agent is listening, so Watch-Acknowledge.ps1 does not answer for it
+function Read-Turns {
+	try { return @(Get-Content $turns -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } catch { return @() }
+}
+if (-not (Test-Path $marker)) {
+	$last = Read-Turns | Select-Object -Last 1
+	[IO.File]::WriteAllText($marker, $(if ($last) { $last.utc } else { '' }))
+}
+$start = Get-Date
+do {
+	[IO.File]::WriteAllText($listeningFlag, '1')
+	$handled = [IO.File]::ReadAllText($marker).Trim()
+	$new = @(Read-Turns | Where-Object { $_.utc -gt $handled })
+	if ($new.Count -gt 0) {
+		[IO.File]::WriteAllText($marker, ($new | Select-Object -Last 1).utc)
+		[IO.File]::WriteAllText((Join-Path $Folder 'acked.txt'), ($new | Select-Object -Last 1).utc)  # handled sentences need no automatic acknowledgement
+		$new | ForEach-Object { $_.text }
+		return
+	}
+	if ($NoWait) { return }
+	Start-Sleep -Milliseconds 500
+} while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSeconds)

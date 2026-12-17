@@ -1,0 +1,80 @@
+---
+name: live-chat
+description: 'Optional spoken two-way conversation with the person at the machine: a live microphone transcriber (the Nemotron model of the VS Copilot Chat Voice extension, running locally) plus a floating chat window (the pill) that shows their speech and the agent replies as cards, with the reply spoken aloud and the spoken word highlighted. Use when the user says "start live chat", "live chat", "talk to me", "let us have a conversation", "stop live chat" or "end live chat". Off by default; applies to the current chat only. Replies are spoken and shown through Speak-InPill.ps1, never through read-aloud.'
+---
+
+# Live chat (spoken conversation)
+
+**CURRENT_SKILL_VERSION = 1**
+
+Changelog:
+
+- v1 - First version, saved from a working session. Live microphone transcription with a floating chat window, spoken replies with word highlight, mic and voice mute, barge-in (the agent stops speaking when the person speaks three or more words), close-stops-speech, progress updates with a separate Working indicator, and `Wait-UserTurn.ps1` so no spoken sentence is missed, an automatic acknowledgement of questions asked while the agent is busy, and a speech lock so two voices never overlap.
+
+## What it is
+
+Two scripts run on the person's machine and a third speaks the agent's replies:
+
+| Script (in `scripts\`) | Role |
+| --- | --- |
+| `live_transcribe.py` | Records the default microphone, streams it to the local Nemotron worker of the VS Copilot Chat Voice extension and writes the live words, finished sentences and a status file. |
+| `live_chat_pill.py` | Floating always-on-top chat window: the person's speech (green cards, right), the agent's replies (blue cards, left), a "Thinking" card, mic and voice mute buttons, a resize grip and a close X. |
+| `Speak-InPill.ps1` | Adds the agent's reply as a card and speaks it (System.Speech through `Talk.cs`), highlighting the word being spoken. Stops when the person speaks. |
+| `Start-LiveChat.ps1` | Starts the listener and the pill if they are not already running. |
+| `Wait-UserTurn.ps1` | Prints the person's finished sentences that were not handled yet (waits for one), tracked by timestamp in `handled.txt`. |
+| `Watch-Acknowledge.ps1` | Started by `Start-LiveChat.ps1`. Says a short "noted" by itself when the person finishes a sentence while the agent is neither listening (`Wait-UserTurn.ps1` keeps `listening.flag` fresh) nor replying, so the person knows a question was heard during long work. It stops when the listener stops. |
+| `Talk.cs`, `ProcessMute.cs` | Speech with word progress; per-process mute of the speech audio session. |
+
+All audio stays on the machine. Conversation files and settings are written to `%USERPROFILE%\.copilot\live-chat\` (`user_turns.jsonl`, `assistant_turns.jsonl`, `live.txt`, `status.json`, `events.jsonl`, `pill-settings.json`, mute flags). Delete the folder to remove them.
+
+## Requirements (check before starting; report what is missing, do not install silently)
+
+- Windows with Python 3 on `PATH` (`python` and `pythonw`) and the `sounddevice` package.
+- The VS Copilot Chat Voice toolkit with its Nemotron worker under `%USERPROFILE%\.copilot\toolkits\VsCopilotChatVoice\bin\<version>\Nemotron\` and the model folder named in `%LOCALAPPDATA%\VsCopilotChatVoice\Settings\global.xml` (the script finds both itself).
+- A working default recording device. In a Remote Desktop session the redirected microphone appears as "Remote Audio"; its first audio can arrive after 2 s or more.
+
+## Starting
+
+1. The user says "start live chat" (or similar). Run `scripts\Start-LiveChat.ps1` (add `-Keep` to keep the previous conversation; by default it starts empty). It starts each part only if it is not already running and prints `Listener started.` / `Pill started.` or `... already running.`
+2. Confirm the pill window exists (`list-windows --all --titleContains "Live conversation"` of the ui-interaction toolkit) and that `%USERPROFILE%\.copilot\live-chat\pill-error.log` does not exist.
+3. Speak a short greeting with `Speak-InPill.ps1`.
+
+## The conversation loop
+
+Repeat until the person ends the conversation:
+
+1. Speak and show a reply: `& "<skill>\scripts\Speak-InPill.ps1" -Text "<what to say>"`. It blocks until the speech ends or is interrupted, and prints `Interrupted by the user.` in that case.
+2. Get the person's next finished sentence with `& "<skill>\scripts\Wait-UserTurn.ps1"` (it waits up to 150 s; `-NoWait` returns at once). It prints every sentence not yet handled, one per line, and marks them handled in `handled.txt` by timestamp, so a sentence said while the agent was speaking or working is never missed (an earlier loop that counted lines after speaking lost two). **Also run `Wait-UserTurn.ps1 -NoWait` after every long tool call or piece of work, and before the final reply**, and answer anything new. A finished sentence is written about 2 s after the person stops speaking.
+3. Act on it and go back to step 1. If nothing arrives within the wait, listen again; say nothing. If the listener has stopped (`status.json` stale for more than 10 s, or state `stopped`), say so in the written reply and offer to restart it.
+
+Conversation conventions the person asked for:
+
+- After the person finishes speaking, first say a **very short** acknowledgement of what you will do ("Let me read the ledger."), with no "understood" and no repetition of the request, before any work. Make it the first action after each sentence, with `-Progress`: the pill then shows "Working" at once instead of staying on "Thinking" through silent work. Keep the credit cost low: one short update per phase of work, not one per tool call.
+- During longer work give short spoken progress updates with `Speak-InPill.ps1 -Progress`, so the pill shows a purple "Working" card (instead of the blue "Thinking" card used before the first update) until the final reply, and the person can see that work continues. Then **speak the result directly** (without `-Progress`), without an opener such as "I am back with the numbers". An acknowledgement before the work also uses `-Progress`.
+- Keep spoken text short and plain: no code, paths, tables or long numbers. Put detail in the written reply.
+- The person can interrupt at any time (barge-in). The interrupted text is not resumed; answer what they said. If they ask something while you are busy, the acknowledger says "noted" at once; answer the question at the next step (check with `Wait-UserTurn.ps1 -NoWait`), and say the answer to a question asked during work as soon as you can, not only at the end. Only one voice speaks at a time (`Speak-InPill.ps1` takes a speech lock).
+- Speech is transcribed, so words can be wrong (numbers, names, "no" versus "now"). **Never treat a spoken instruction as approval for anything that is risky or irreversible** (hardware or bench actions, commits and pushes, deleting files, installing software): repeat the request back and ask for a clear spoken "yes", or confirm in writing. Rules from the repository's own instructions still apply.
+- Never type into the person's chat box or any other window to get an answer; use the files above.
+
+## Ending
+
+The person says "stop live chat" or closes the pill. The X (and "Close pill and stop listening" in the right-click menu) stops the listener and any speech in progress; "Close pill only" leaves the listener running. After "stop live chat" from the person, stop the listener and the pill (the pill's own close does it, or end the `python` listener whose process id is in `status.json`, only if `status.json` was updated in the last 10 s) and say once that the conversation has ended. Do not restart it unless asked.
+
+## Behaviour worth knowing
+
+- **Barge-in.** While a reply is spoken, `Speak-InPill.ps1` watches `live.txt` (the words being recognised). Three or more new words stop the speech at once; one stray word or a noise does not.
+- **Mute buttons.** The microphone button sends silence to the transcriber (flag `mic-muted.flag`). The speaker button mutes only the speech process's audio session (flag `voice-muted.flag`); speech keeps running silently and is heard again when unmuted.
+- **Word highlight.** The word being spoken is highlighted in the reply card (`speaking.json`).
+- **End-of-sentence pause** is 2.0 s by default (`Start-LiveChat.ps1 -PauseSeconds`). Words only reach the final text after the pause, when the worker session is closed and a new one starts (about 2.4 s of model load; audio is queued meanwhile). One session holds at most 300 s of audio; the listener restarts the worker before that.
+- **Listening time.** `-MaxSeconds` defaults to 3600; the listener then stops. Restart with `Start-LiveChat.ps1 -Keep`.
+- **Thinking and Working.** After the person finishes a sentence the pill shows a blue "Thinking" card and a blue dot. After the agent's first `-Progress` update it shows a purple "Working" card and a purple dot, until a reply without `-Progress` arrives. A green dot means listening.
+- **Stalled microphone.** A redirected remote microphone can stop delivering audio (seen when another user logged on to the machine, and twice while speech was playing). The listener notices after 3 s without audio, reopens the input (state `no-audio`, event `audio-stalled`) and recovers by itself. If the device is gone altogether (`Invalid device` on start), reconnect the remote session with the microphone redirected and start again. `Watch-Acknowledge.ps1` stops when the listener stops, so run `Start-LiveChat.ps1` again.
+- **Cards, times and paging.** Each card shows its local time next to the name, and a date line appears where the day changes. Only the latest 20 cards are drawn (each card is a real window; many of them make scrolling flicker); the rest stay in the files. A "Show 20 earlier cards" bar at the top pages back in pages of 20, and while an earlier page is shown a "Show 20 newer cards" bar at the bottom (finally "Back to the latest cards") pages forward; new messages do not disturb the page being read.
+- **High-resolution displays.** The pill is DPI aware and measures its fonts; card heights are computed from the real font.
+- **Errors.** The pill writes exceptions to `pill-error.log` in the data folder; a `pythonw` launch shows no console.
+
+## Known limits
+
+- Recognition is English only and tuned for the person's own microphone; speaker echo of the agent's voice was not transcribed in testing, but a very sensitive microphone may pick it up and trigger barge-in.
+- A long reply is spoken in one piece; there is no pause or resume.
+- Not tested with several chats using live chat at the same time (they would share one data folder).

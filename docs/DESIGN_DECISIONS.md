@@ -711,3 +711,11 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** The skill tells the agent to report usage totals with `incomplete_requests > 0` as partial lower bounds, never as zero or complete, and to treat a schema other than 8 or 10 as a stop (`chathistory schema` shows metadata only).
 - **Rationale:** Schema 10 allows NULL counters; the toolkit reports them explicitly, and the skill must not hide the gap when summarising.
+
+## 2026-12-17 - live-chat v1: a spoken two-way conversation skill
+
+- **Decision:** A new `live-chat` skill (not part of any project-specific skill group) holds the live microphone transcriber, the floating chat window and the speech script. Conversation files live in `%USERPROFILE%\.copilot\live-chat\`, separate from the installed scripts, so reinstalling or pruning the skill never deletes a conversation or the window position.
+- **Decision:** The agent stops speaking when three or more new words are recognised (barge-in); one word is not enough. The first version stopped on any word and a microphone noise cut a reply short.
+- **Decision:** A spoken instruction is never approval for a risky or irreversible action, because speech recognition can mishear.
+- **Rationale:** The person wanted to talk with the agent hands-free, see both sides as chat cards, and interrupt it like a person. Recognition reuses the Nemotron model of the VS Copilot Chat Voice extension, so nothing is sent off the machine.
+- **Not done on purpose:** replies are not resumed after an interruption, and `read-aloud` is not used for live chat (it speaks a summary at the end of a reply; live chat speaks each turn as it happens).

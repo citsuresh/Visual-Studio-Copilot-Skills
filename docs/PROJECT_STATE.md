@@ -44,6 +44,7 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
 
 ## Recently changed
 
+- 2026-12-17 (uncommitted): new skill `live-chat` v1 (spoken two-way conversation: live transcriber, chat-card window, spoken replies with barge-in) with its README row, `docs/SCRIPTS.md` rows, a design decision and an index entry.
 - 2026-12-04 (pushed): v47 `2c3814d`, ui-interaction v30 `3b98a1a`. GraphTools `acad6f1` (v2) and `3b6b7ef` (v3) in its own repo.
 - This commit: this file only (the global `~/.claude/CLAUDE.md` also gained five pitfalls, but it is not in this repo).
 - Not committed: `.github/copilot-instructions.md` (Bootstrap-generated, stays out).
