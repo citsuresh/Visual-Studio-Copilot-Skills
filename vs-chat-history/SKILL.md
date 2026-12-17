@@ -1,15 +1,16 @@
 ---
 name: vs-chat-history
-description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI history coverage is session-store.db only; UI observations are separate. Chat text is confidential: show short excerpts only.'
+description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "recall what we said in a live (spoken) chat", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI history coverage is session-store.db only; UI observations are separate. Chat text is confidential: show short excerpts only.'
 ---
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 14`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 15`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v15 - Explains how to recall a spoken (live chat) conversation: it is not stored as chat messages but as tool calls in the chat's raw event log, between `LIVE CHAT STARTED` and `LIVE CHAT ENDED` markers, so the skill now reads those tool calls and shows them as one dialogue. No command changed.
   - v14 - Supports Visual Studio chat history schema 10 (schema 8 still works). Needs the
     VsChatHistoryToolkit build that adds schema 10; other schema versions still stop with
     `schema_mismatch`. Usage totals now carry `incomplete_requests` (requests with a missing
@@ -257,6 +258,8 @@ compact", "what did it spend premium requests on", "which tools or skills did it
 tokens (`peak_input_tokens` and `last_input_tokens` are the chat's real context size, from main-chat
 requests only); add `--by-turn` to find the expensive turns (at most 100 turns; `truncated` says more). To
 rank chats by cost use `usage-top --from <date>` (then `usage <id>` on the top few). For all chats together use the `usage` section of `stats` (by model and month).
+
+**Recall a spoken (live chat) conversation.** The `live-chat` skill runs a spoken conversation next to the chat, and it is not stored as chat messages: the person's sentences are the output of `Wait-UserTurn.ps1` tool calls and the agent's spoken replies are the `-Text` argument of `Speak-InPill.ps1` tool calls, each with a timestamp, inside the chat's raw event log (`%LOCALAPPDATA%\Microsoft\VisualStudio\CopilotCli\session-state\<session_id>\events.jsonl`, updated live and often over 100 MB: never read it whole; filter by time or text). The `session-store.db` commands lag behind that log and may not index tool results, so `search` can miss them. To find and read one: (1) look for the markers the agent wrote in its replies, `LIVE CHAT STARTED id=<id> utc=<time>` and `LIVE CHAT ENDED id=<id> from <time> to <time>` (`search "LIVE CHAT STARTED"`, or search the log text), which give the time window; (2) in that window take the `tool.execution_start` events that run `Speak-InPill.ps1` (the text after `-Text` is the agent's reply) and the `tool.execution_complete` events of the `Wait-UserTurn.ps1` calls (each output line is one sentence of the person), inspecting the event's field names first, since only the names, not their contents, are described here; (3) present them in time order as a plain dialogue, noting other main-chat tool calls made meanwhile only when they matter, because the main chat keeps working in parallel while the conversation runs. The repo's `.live-chat\user_turns.jsonl`, `assistant_turns.jsonl` and `sessions.jsonl` are a copy of the same conversation (line = `{"utc","text"}`) and a fallback. Quote only short excerpts; spoken conversations are as confidential as chat text.
 
 ## Renaming (writes; only when the user asks)
 
