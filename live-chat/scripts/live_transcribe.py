@@ -51,6 +51,17 @@ def atomic_write(path, text):
 		handle.write(text)
 
 
+def write_problem(out, detail):
+	"""The listener cannot work here: say why in status.json (the pill shows it, Start-LiveChat.ps1 prints it) and return the exit code."""
+	try:
+		os.makedirs(out, exist_ok=True)
+		atomic_write(os.path.join(out, "status.json"), json.dumps({"state": "setup-problem", "detail": detail, "pid": os.getpid(), "updatedUtc": utc_now()}, indent=1))
+	except OSError:
+		pass
+	print(detail, file=sys.stderr)
+	return 5
+
+
 def default_model():
 	settings = os.path.join(os.environ.get("LOCALAPPDATA", ""), "VsCopilotChatVoice", "Settings", "global.xml")
 	try:
@@ -171,7 +182,10 @@ def main():
 		print("Another live chat listener is already running; only one can be active.", file=sys.stderr)
 		return 4
 
-	import sounddevice as sd
+	try:
+		import sounddevice as sd
+	except Exception as error:
+		return write_problem(args.out, "The Python package sounddevice is missing or cannot be loaded (pip install sounddevice): " + str(error))
 	if args.list_devices:
 		for index, device in enumerate(sd.query_devices()):
 			if device["max_input_channels"] > 0:
@@ -179,14 +193,18 @@ def main():
 		print("default input:", sd.default.device[0])
 		return 0
 	if not args.model or not os.path.isdir(args.model):
-		print("Nemotron model folder not found: pass --model", file=sys.stderr)
-		return 2
+		return write_problem(args.out, "The Nemotron speech model folder was not found. Install the VS Copilot Chat Voice extension and its model, or pass --model.")
 	if not args.worker or not os.path.isfile(args.worker):
-		print("Nemotron worker not found: pass --worker", file=sys.stderr)
-		return 2
+		return write_problem(args.out, "The Nemotron speech worker was not found (VsCopilotChatVoice toolkit under %USERPROFILE%\\.copilot\\toolkits). Install it, or pass --worker.")
 	device = args.device
 	if device is not None and str(device).isdigit():
 		device = int(device)
+	try:
+		input_device = sd.query_devices(device if device is not None else sd.default.device[0])
+		if input_device["max_input_channels"] < 1:
+			raise RuntimeError("the default device has no input")
+	except Exception as error:
+		return write_problem(args.out, "No usable microphone (" + str(error) + "). In a Remote Desktop session, turn on remote audio recording.")
 	session_limit = min(args.session_seconds, 290) * BYTES_PER_SECOND
 	pause_chunks = max(1, round(args.pause_seconds * SAMPLE_RATE / BLOCK_FRAMES))
 
@@ -209,7 +227,7 @@ def main():
 	history = []
 	state = {"state": "starting", "pid": os.getpid(), "startedUtc": utc_now(), "updatedUtc": utc_now(),
 			 "sessions": 0, "secondsListened": 0.0, "level": 0.0, "peak": 0.0, "maxPeak": 0.0, "updates": 0, "lastEventUtc": None,
-			 "device": str(sd.query_devices(device if device is not None else sd.default.device[0])["name"])}
+			 "device": str(input_device["name"])}
 	lock = threading.Lock()
 	last_event_write = [0.0]
 
@@ -254,7 +272,10 @@ def main():
 			opened.start()
 			return opened
 
-		streams = [open_stream()]
+		try:
+			streams = [open_stream()]
+		except Exception as error:
+			return write_problem(args.out, "The microphone could not be opened: " + str(error))
 		try:
 			while not stop.is_set():
 				worker = Worker(args.worker, args.model, on_text)
@@ -265,7 +286,8 @@ def main():
 					worker.ready.wait(0.5)
 				if not worker.ready.is_set():
 					worker.kill()
-					print("Worker did not become ready: " + " | ".join(worker.errors[-3:]), file=sys.stderr)
+					state["detail"] = "The speech model worker did not become ready: " + " | ".join(worker.errors[-3:])
+					print(state["detail"], file=sys.stderr)
 					write_status("worker-failed")
 					return 3
 				write_status("listening")

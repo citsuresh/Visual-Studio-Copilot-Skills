@@ -70,8 +70,20 @@ if (-not $listenerAlive) {
 	}
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds"
 	if (-not $Clear) { $arguments += ' --keep' }
-	Start-Process python -ArgumentList $arguments -WindowStyle Hidden
+	$listener = Start-Process python -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $data 'listener.log')
 	Write-Output 'Listener started.'
+	# Missing model, worker, sound package or microphone: the listener says so in status.json and exits; the chat still starts (replies can be shown and spoken), but the person must hear about it.
+	$deadline = (Get-Date).AddSeconds(12)
+	do {
+		Start-Sleep -Milliseconds 700
+		try { $status = Get-Content (Join-Path $data 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $status = $null }
+		$settled = $listener.HasExited -or ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed', 'loading-model', 'listening')
+	} while (-not $settled -and (Get-Date) -lt $deadline)
+	if ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed') {
+		Write-Output "LIVE CHAT WARNING: the microphone input does not work: $($status.detail) The pill and spoken replies still work."
+	} elseif ($listener.HasExited) {
+		Write-Output "LIVE CHAT WARNING: the listener stopped at once (exit code $($listener.ExitCode)); see $(Join-Path $data 'listener.log'). The pill and spoken replies still work."
+	}
 } else { Write-Output 'Listener already running.' }
 $pillRunning = Test-Running 'Global\LiveChatPill'
 if (-not $pillRunning) {

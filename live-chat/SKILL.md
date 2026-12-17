@@ -33,6 +33,7 @@ All audio stays on the machine. Conversation files and settings are written to `
 - Windows with Python 3 on `PATH` (`python` and `pythonw`) and the `sounddevice` package.
 - The VS Copilot Chat Voice toolkit with its Nemotron worker under `%USERPROFILE%\.copilot\toolkits\VsCopilotChatVoice\bin\<version>\Nemotron\` and the model folder named in `%LOCALAPPDATA%\VsCopilotChatVoice\Settings\global.xml` (the script finds both itself).
 - A working default recording device. In a Remote Desktop session the redirected microphone appears as "Remote Audio"; its first audio can arrive after 2 s or more.
+- **If something is missing, the live chat still starts** (the pill and the agent's spoken replies do not need the listener). The listener checks the sound package, the model, the worker and the microphone when it starts, writes the reason to `status.json` (state `setup-problem` or `worker-failed`, field `detail`) and exits; the pill shows a red "Setup problem" state and a "Problem: ..." card, and `Start-LiveChat.ps1` prints `LIVE CHAT WARNING: ...`. **Tell the person about that warning in your reply and say what to install or enable**; do not install anything silently. A missing speaker is not detected (Windows lists the host's devices, not the remote session's): the reply card still appears, but nothing is heard.
 
 ## Starting
 

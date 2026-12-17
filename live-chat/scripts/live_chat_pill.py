@@ -729,6 +729,8 @@ class Pill:
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
 		turns = [turn for turn in sorted(users + bots, key=lambda turn: turn["utc"]) if turn["utc"] > self.hidden_before]
 		items = sorted(turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before], key=lambda turn: turn["utc"])  # the cards plus a divider where each live chat started or ended
+		if status.get("state") in ("setup-problem", "worker-failed") and status.get("detail"):  # why the listener cannot work (missing model, worker or microphone)
+			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"]})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
 		queued_count = 0
 		for turn in turns:
@@ -760,8 +762,8 @@ class Pill:
 			colour, label = AMBER, "Loading speech model..."
 		elif state == "no-audio":
 			colour, label = AMBER, "No audio, reconnecting..."
-		elif state in ("stopped", "worker-failed"):
-			colour, label = RED, "Stopped" if state == "stopped" else "Worker failed"
+		elif state in ("stopped", "worker-failed", "setup-problem"):
+			colour, label = RED, {"stopped": "Stopped", "worker-failed": "Worker failed"}.get(state, "Setup problem")
 		elif stale and state == "listening":
 			colour, label = AMBER, "Waiting for the listener..."
 		else:
