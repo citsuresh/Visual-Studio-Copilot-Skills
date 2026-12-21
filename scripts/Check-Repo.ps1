@@ -19,7 +19,8 @@
       personal-data  in tracked text files: no per-user profile path, no word equal to the current Windows user name (4+ characters)
                      and no configured git e-mail address (local or global; public/example addresses are skipped). Values are read at
                      run time, none is stored here. The generated .github\copilot-instructions.md is exempt, as the Bootstrap writes it.
-      tests          only with -RunTests: runs every scripts\agent\Test-*.ps1 and FAILs on a non-zero exit (slow; the suites are offline).
+      tests          only with -RunTests: runs offline scripts\agent\Test-*.ps1 and FAILs on a non-zero exit. Excludes
+                     Test-UiMapNavigation.ps1, which requires distinct live VS targets and hands-off approval.
 
 .PARAMETER Root
     Repo root (default: the folder above this script).
@@ -219,8 +220,15 @@ foreach ($rel in $existing) {
 
 # ---- tests (optional) ----
 if ($RunTests) {
-    $viaCommand = @('Test-ReadAloud.ps1', 'Test-WatcherProgress.ps1')
-    foreach ($suite in @(Get-ChildItem -LiteralPath (Join-Path $Root 'scripts\agent') -Filter 'Test-*.ps1' -File | Sort-Object Name)) {
+    $viaCommand = @(
+        'Test-IdleChatRename.ps1',
+        'Test-InstallSkillsCredential.ps1',
+        'Test-PushbulletNotification.ps1',
+        'Test-ReadAloud.ps1',
+        'Test-ReadCopilotReply.ps1',
+        'Test-WatcherProgress.ps1'
+    )
+    foreach ($suite in @(Get-ChildItem -LiteralPath (Join-Path $Root 'scripts\agent') -Filter 'Test-*.ps1' -File | Where-Object { $_.Name -ne 'Test-UiMapNavigation.ps1' } | Sort-Object Name)) {
         $saved = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try {
             if ($viaCommand -contains $suite.Name) { $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$($suite.FullName)'" 2>&1) }

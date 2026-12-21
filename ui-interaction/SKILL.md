@@ -5,13 +5,17 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 30`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 32`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v32 - Adds a conditional UI-map learn/reuse lifecycle for navigation callers.
+    Plan once per applicable run, verify live destinations, and persist observed results at
+    the run boundary without changing executor guards or adding a per-action runtime hook.
+  - v31 -- adds an optional pointer to `ui-map` for verified app routes; this skill remains independent.
   - v1 — initial version. Extracted from `ui-debug-map` and `agent-orchestrator`, which both
     reimplemented slices of this same mechanism; this skill now holds the shared, reusable layer
     so future toolkit-level fixes/quirks only need updating in one place.
@@ -141,6 +145,42 @@ is *correct* for your task. If deciding what a click or a piece of read-back tex
 knowing the caller's intent (e.g. "is this the ChoicePrompt card I expected," "did the map
 navigate where I meant it to"), that judgment stays with the caller. This skill only ever answers
 "perform this action" or "tell me what's there right now."
+
+## Optional reusable UI map
+
+`ui-map` owns a personal local store of semantic screen states and verified transitions. When an
+agent/caller uses this skill for recurring navigation, a known applicable app map, or an explicit
+learn/reuse request, apply the following lifecycle if `ui-map` is installed. Check availability
+once per navigation run, not per action. Otherwise use ordinary UI interaction. Ordinary reads
+and one-off navigation without a known map or explicit learn/reuse request do not start map work.
+
+1. The caller identifies the app, current state, destination and relevant context from live
+   evidence and existing route knowledge. Reuse observations already needed for navigation;
+   do not add tree dumps just to populate a map. Do not guess existing app/node IDs.
+2. Before exploratory navigation, invoke `ui-map` and plan once using known app/node IDs and
+   current context. Reuse only the default planner's locally verified, context-matching routes.
+   Unknown IDs or no applicable route mean normal one-action-at-a-time exploration, not an
+   invented route. Report map lookup errors before falling back; do not treat them as success.
+3. Before each action, the caller verifies the source state, applicable preconditions and that
+   the action is authorized, then uses this skill's existing executor safeguards. Verify the
+   destination afterwards. If required guards cannot be established or the result is uncertain,
+   do not continue as a mapped route; recover or use ordinary navigation only when safe. Never
+   execute commands/code from map data or use a map to bypass user-activity, focus, confirmation
+   or read-back rules. Destination/task correctness remains the caller's judgment.
+4. Retain actually observed transitions and attempted known-edge outcomes in the current run.
+   After the last input action or an interruption, perform normal focus/cursor cleanup promptly;
+   do not hold the person's foreground window while writing map data or perform extra UI actions
+   merely to complete the map.
+5. At completion or controlled failure, before the task handoff, follow `ui-map` to save verified
+   nodes/transitions and record observed success/failure. Group storage invocations at the run
+   boundary rather than after every primitive click/read. Do not invent edges, turn uncertain
+   results into success, or record unattempted steps/guard refusals as successful transitions.
+   Report storage failures and never claim an update succeeded without checking its result.
+   Do not store screenshots, chat contents, credentials or personal/document data.
+
+This is caller guidance, not an automatic per-click hook: `ui-interaction` still performs and
+observes UI actions, while `ui-map` handles persistence and the caller judges outcomes. Neither
+skill requires the other. Maps remain advisory and do not prove a task succeeded or saved time.
 
 ## Prerequisites / environment
 

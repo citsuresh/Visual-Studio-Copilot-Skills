@@ -4,53 +4,36 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-04: an agent theme for the orchestrated Visual Studio window, a presence watcher, and a GraphTools MSBuild fix found on a
-second machine. `agent-orchestrator` is at v49 (v48 pushed; v49 uncommitted: changelog moved to references/changelog.md), `ui-interaction` at v30, `read-aloud` is unversioned (not in the index). All
-committed, pushed (`origin/main` 3b98a1a) and installed.
-- v47 (agent theme): while a Visual Studio window is orchestrated it shows an agent theme (preferred "Green Light", fallback
-  "Sunny Day", the person may name another with `Get-AgentThemeStatus.ps1 -SetPreference`), then its own theme is restored. The
-  theme changes ONLY during orchestration, for whichever instance is the target (no hive or experimental special case). Scripts:
-  `Get-AgentThemeStatus.ps1` (read-only plan at start), `Set-AgentWindowTheme.ps1` (`-Hwnd` begin, `-Restore`, `-DryRun`,
-  `-Explore`), library `AgentTheme.ps1`. One state entry per window is written BEFORE the switch; a window already showing an agent
-  theme gets a "shared" entry so the last window out restores the true original (this differs from the feedback's rule 6).
-- How the switch is driven: Tools > Theme through UI Automation, no keys. Invoking Tools > Options through UIA opened nothing (three
-  tries, 26 s each), and the DTE properties `SelectedTheme`/`Themes` are empty (`CanSelectTheme` False) until the Options page has
-  loaded. The Theme submenu lists the themes, marks the current one with `SelectionItemPattern.IsSelected`, and applies a theme when
-  invoked. Live evidence, one window, one machine (Visual Studio 18 Insiders): Light to Sunny Day, read back, restored to Light,
-  read back; Begin about 14 s (mostly the idle check), switch about 1 s, restore about 3 s.
-- Bugs only the real run showed (the simulated menu could not): the idle check passed `-QuietSeconds 2` to a watcher that needs at
-  least 5 (read as "not idle"); dot-sourcing `AgentCursor.ps1` reset this script's `$Restore` (it has its own `param`), so a restore
-  ran as a begin; a script block lost its scope; a helper was dropped in a rewrite. Source checks in `Test-AgentWindowTheme.ps1`
-  now cover them.
-- v30 (`ui-interaction`): `Watch-UserInput.ps1` counts key presses, clicks and scrolls and ignores mouse movement (never records
-  which key). Live run, one machine, 15 s: 28 input samples and 141 move samples, counted separately; the person confirmed the
-  counts matched. Nothing calls it yet; the senders keep their own quiet-keyboard wait.
-- GraphTools (separate repo `citsuresh/GraphTools`, now version 3, pushed and verified on a second machine): `RegisterDefaults()`
-  threw "No instances of MSBuild could be detected" there because its only SDK (11) is newer than the net8.0 runtime, and the .NET
-  Core build of Microsoft.Build.Locator skips such SDKs and never lists Visual Studio. Fix: `RollForward=LatestMajor` in Builder and
-  Query, plus `MSBuildRegistration.Register()` (RegisterDefaults, then the highest listed instance, then vswhere) that prints the
-  route on stderr. Version 3 stops that stderr note from failing the installer's smoke check (Windows PowerShell 5.1 turns a
-  redirected native stderr line into a terminating error under `Stop`; the wrapper and the build script now run the program under
-  `Continue`). Verified there: BUILD OK, Builder on runtime 11, route RegisterDefaults, graph 34,398 nodes and 65,184 edges.
-- Earlier this cycle (see git history): v46 Claude desktop chat route (`Send-ClaudePrompt.ps1`, `Read-ClaudeReply.ps1`), v45
-  `-WaitReply` fix, read-aloud meeting check, and the model-switch rules (a session can switch its own model through the window's
-  model menu; applies from the NEXT reply; rules live in the user's GLOBAL `~/.claude/CLAUDE.md`, this repo's `CLAUDE.md` holds only
-  project-specific instructions).
-- Offline suites at last run: theme status 38, window theme 51, send-agent-message 88, input watcher 13, Claude sender 28, Claude
-  reader 23, router 88, choice prompt 31, user activity 81, watcher 19 (via `-Command` only), read-aloud 8 groups, check-repo 23, unbumped warning 6, agent-mailbox 101.
-- Standing user rules: UI automation must never disturb a person typing; keep testing cheap (offline first, batch live runs);
-  commit, push and install only when asked; model suggestions follow the global file; commit email for every clone here and under
-  `~/.copilot/toolkits` is the person's own address set in each repo's local git config.
+2026-12-21: Approved UI-interaction/Bootstrap map lifecycle wiring applied; verified Help/About pilot retained; locator optimization remains abandoned.
+- Added `ui-map/scripts/ui_map.py`: Python 3.10+ standard-library CLI with per-user SQLite storage, context-guarded weighted route planning, measured transition outcomes and per-app JSON export/import. Imported edges carry no outcome history and remain candidates until verified locally.
+- Added `ui-map/SKILL.md` v1. UI-interaction v32 now describes the optional caller plan/verify/save lifecycle; graph-skill v30 propagates a conditional Bootstrap reminder. Neither skill depends on the other; no runtime hook or executor change was added.
+- Both applied skill files match the approved drafts by hash; regenerated index is UpToDate, all 8 CLI tests passed again, and the live runner passed a parser check without UI actions. Installed skills/helper match source hashes; installer reports UpToDate. Commit/push require separate confirmation.
+- Bootstrap refreshed this project's marker to v30: one exact UI-map reminder, read-aloud last, reusable-script bullet verbatim, Project/Response Guidelines unchanged by hash. Docs-only mode; no graph build or map/UI work. Existing viewer matched source.
+- The offline checker excludes Test-UiMapNavigation, which requires manual live approval. Three new fixture regressions cover that exclusion, failure propagation and script-root default invocation. The user approved Command-mode routing for four existing suites; their bodies are unchanged. Full runner: all 19 offline suites passed, 0 FAIL and 2 existing WARN. Only this changed state's mixed line endings were normalized to CRLF.
+- The uninstalled v54 agent-orchestrator map hookup was withdrawn because it excluded window discovery and bundled chat-input lookup, the bottleneck to solve.
+- Reran all 8 UI-map offline CLI tests: passed in 32.6 s, covering rerouting, exact context matching and transfer requiring local verification.
+- The temporary locator prototype passed 472 offline assertions, but four alternating fresh-process pairs saved only 147 ms in cold discovery/banner-refusal, excluding common startup and input actions. No full-send benefit was established; the user requested undo. Deleted the temporary review tree; no sender changes were applied or installed.
+- UI-map source review found same-screen routes rejected before the zero-step return, and returned route steps omit context preconditions needed for live rechecking. Its current tests do not cover those gaps; time savings remain unmeasured.
+- Live pilot: after a UserActive refusal and explicit hands-off confirmation, learned Help -> About -> main, then replayed all three transitions in a fresh PowerShell process using saved edge IDs 1, 3, 4. Default personal store contains 3 nodes and 3 verified edges; replay did not add nodes/edges. A further fresh planner returned IDs 1, 3 for main -> About and rejected an unsupported version.
+- Scope: one machine, English VS Insiders 18.14.12515.351. Corrected the test's assumed About title to the observed Visual Studio 2026, verified Copy version/OK anchors, and added an AboutWindowName parameter. All destinations and focus handback passed; final dialog closed and cursor-session flag absent. Installed helper matches source; production helper unchanged.
+- Bootstrap changed only the generated instruction section; Project/Response Guidelines were preserved. Keep `.github/copilot-instructions.md` out of commits. Pre-existing `docs/ROADMAP.md` changes were left untouched.
+- Standing rules: never disturb a person typing; test offline first and keep live runs bounded; do not install or commit/push without explicit permission.
 
 ## Recently changed
 
+- 2026-12-21: applied and installed the approved UI-interaction v32 and graph-skill v30 drafts, verified installed hashes/UpToDate, and completed docs-only Bootstrap v30 with exact reminder and guideline checks. Updated related docs/index. Fixed live-test exclusion and approved Command-mode routing in the full offline runner; three new fixture regressions and all 19 suites passed. Kept regression tests; removed only temporary proposal artifacts.
+- 2026-12-21: added and live-tested Test-UiMapNavigation (Learn and separate-process Reuse), corrected the observed About dialog title, and documented the saved route in the scripts index/state/summary. Reran all 8 offline tests. Production UI-map helper and installed skills unchanged.
+- 2026-12-21: removed only the temporary locator review tree; production sender and installed skills unchanged. Updated this state and the design-decision log; UI-map implementation left untouched.
+- 2026-12-20 (uncommitted): UI-map helper, eight-case offline suite, `ui-map` v1 skill, `ui-interaction` v31 pointer, and related docs; agent-orchestrator restored to its v53 baseline, and v54 was never installed.
 - 2026-12-17 (uncommitted): new skill `live-chat` v1 (spoken two-way conversation: live transcriber, chat-card window, spoken replies with barge-in) with its README row, `docs/SCRIPTS.md` rows, a design decision and an index entry.
-- 2026-12-04 (pushed): v47 `2c3814d`, ui-interaction v30 `3b98a1a`. GraphTools `acad6f1` (v2) and `3b6b7ef` (v3) in its own repo.
-- This commit: this file only (the global `~/.claude/CLAUDE.md` also gained five pitfalls, but it is not in this repo).
-- Not committed: `.github/copilot-instructions.md` (Bootstrap-generated, stays out).
+- Pre-existing uncommitted: `.github/copilot-instructions.md` remains excluded from commits (Bootstrap refreshed its generated section); `docs/ROADMAP.md` remains untouched.
 
 ## Open tasks/bugs
 
+- UI-map: same-screen planning and missing per-step context preconditions need focused fixes/tests before broader use; not changed during this assessment.
+- For the next Help/About run, reuse app ID microsoft.visualstudio.insiders.help-about and nodes main/help/about from the default personal store. Rediscover distinct target/host VS PIDs and run Test-UiMapNavigation with Mode Reuse after hands-off approval; do not relearn an already applicable route. This narrow profile rechecks its fixed version/language context, not arbitrary route guards; stop on the first activity refusal.
+- UI-map: no timing comparison against ordinary navigation or second-machine validation has occurred. Keep it optional; no catalog command exists, so do not guess other app/node IDs.
+- Agent-orchestrator's chat-input discovery remains unchanged. Locator optimization is abandoned, not an active task. Revisit only with a separately authorized full-sender measurement including startup and fallback overhead; do not weaken guards.
 - Theme, not verified: Green Light itself (not installed on the test machine); two orchestrated windows at once; whether other open
   windows of the same installation change live; a theme menu that does not mark the current entry (then nothing is changed,
   `OriginalUnknown`); Visual Studio builds other than 18 Insiders. Begin waits for an idle chat and a quiet keyboard.
@@ -66,7 +49,7 @@ committed, pushed (`origin/main` 3b98a1a) and installed.
   them). `Test-ReadAloud.ps1` and `Test-WatcherProgress.ps1` run only via `-Command`.
 - Idea, not started: split `AgentCursor.ps1` into a library (no `param`) and a command-line script, so dot-sourcing it cannot reset
   the caller's variables; skip the idle check at theme Begin when the orchestrator already knows the worker is idle (about 10 s).
-- `scripts/Check-Repo.ps1` (self-check, run before a commit) reports 0 FAIL and 2 WARN: 18 legacy files with LF line endings (harmless, git sees no difference) and `Install-Skills.ps1` has non-ASCII text without a BOM. It is not wired into `.githooks`; the person decides.
+- `scripts/Check-Repo.ps1 -RunTests` reports 0 FAIL and 2 WARN: 14 unchanged legacy files with LF line endings and `Install-Skills.ps1` has non-ASCII text without a BOM. All 19 offline suites passed. Legacy files were not normalized. It is not wired into `.githooks`; the person decides.
 - Teams screen-share detection for the quiet wait is untested until the person can share a screen.
   The same detection would serve read-aloud: its meeting check (`Test-MeetingActive.ps1`) only sees an app holding the microphone, so a Teams screen share without the microphone is not detected and speech would still play. The UI senders (`Send-CopilotPrompt.ps1`, the conservative send, `Select-ChoicePromptOption.ps1`, `Send-ClaudePrompt.ps1`) would refuse to type on the same signal. The mailbox tier needs none. Plan: test a real share, then one shared "presenting or in a call" check for both.
 - The Windows agent-activity limit: input sent by this machine's agents cannot be told from the person's input.

@@ -17,6 +17,20 @@ Generic hardware-session guidance distinguishes failed audio from intentional fo
 and server acceptance from user-confirmed phone receipt. Orchestration documents tracked async
 commands, live step/parameter-iteration evidence and verified reusable cleanup, not new runtime
 helpers. `docs/framework-improvements.md` lists reported, unverified framework candidates only.
+`ui-map/scripts/ui_map.py` is an initial local SQLite prototype: it records application/screen nodes
+and observed transitions, plans only context-matching edges with at least one verified success, and
+supports per-app JSON export/import with transferred outcomes stripped. Imported transitions are
+candidates only until locally verified. Offline tests are in `scripts/agent/Test-UiMap.py`. The
+independent `ui-map` skill documents its conservative learn/plan/transfer workflow; `ui-interaction`
+v32 gives callers an optional plan/verify/save lifecycle, and neither skill depends on the other.
+`project-memory-management-graph` v30 writes a conditional reminder on Bootstrap without opening
+UI maps or running UI actions. This is instruction-driven, not an automatic per-click hook.
+`scripts/agent/Test-UiMapNavigation.ps1` is a guarded English VS Help/About live smoke test: Learn
+persists verified transitions; Reuse plans from the installed helper's personal store in a fresh
+process. It pins distinct target/host instances, rechecks version/state, restores focus and accepts
+an observed About dialog title. The known saved pilot identity is recorded in PROJECT_STATE.
+The repository's full offline runner excludes this live test; Test-CheckRepo covers that exclusion,
+Command-mode invocation for script-root defaults and preservation of ordinary offline failures.
 
 Reusable session helpers are indexed in `docs/SCRIPTS.md`. `scripts/agent/Compare-TrxCoverage.ps1`
 checks that complete passing TRX files jointly cover exactly a reference case set, rejecting

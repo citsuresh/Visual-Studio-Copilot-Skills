@@ -5,10 +5,10 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 - **Project memory** (`project-memory-management-graph`, and the deprecated `project-memory-management`):
   persistent, low-token project memory across sessions, with an optional Roslyn-based code knowledge
   graph for larger solutions.
-- **UI automation and supervision** (`ui-interaction`, `vs-debug`, `ui-navigation-orchestrator`,
-  `agent-orchestrator`, `vs-chat-history`): drive and read other Windows applications and the Visual
-  Studio debugger, supervise a Copilot chat running in another Visual Studio window, and search the
-  local Copilot chat history.
+- **UI automation, mapping and supervision** (`ui-interaction`, `ui-map`, `vs-debug`,
+  `ui-navigation-orchestrator`, `agent-orchestrator`, `vs-chat-history`): drive and read other Windows
+  applications, reuse optional local UI route maps, supervise a Copilot chat running in another Visual
+  Studio window, and search the local Copilot chat history.
 - **Agent-to-agent messaging** (`agent-mailbox`): a two-way file mailbox for any two agents on one machine, with
   progress reports, heartbeats and an overdue check, independent of the UI skills.
 
@@ -22,6 +22,7 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 | `project-memory-management/` | Core skill: maintains `docs/CODE_SUMMARY.md`, `DESIGN_DECISIONS.md`, `PROJECT_STATE.md`, `ROADMAP.md`, and wires them into `.github/copilot-instructions.md`. |
 | `project-memory-management-graph/` | Everything the core skill does, plus builds/updates a code knowledge graph via [GraphTools](https://github.com/citsuresh/GraphTools) and copies a visual graph viewer into the project. |
 | `ui-interaction/` | Generic Windows UI automation primitives (click, inspect/read, wait/poll, selector fallback) via [AgentDebugToolkit](https://github.com/citsuresh/AgentDebugToolkit)'s `agentdebug-ui.exe`. A pure mechanism skill — never decides whether an action succeeded; that judgment belongs to whichever skill calls it. |
+| `ui-map/` | Optional local SQLite knowledge layer for app-specific UI states and verified transitions. Plans against exact context and observed outcomes, records successful learning only after live verification, and exports/imports per-app maps with imported routes requiring local verification. Does not execute UI actions; can be used with or without `ui-interaction`. |
 | `vs-debug/` | Drives the Visual Studio debugger (attach, breakpoints, step, read call stack) via AgentDebugToolkit's debugger bridge. Independently useful; can call `ui-interaction` to trigger UI actions while attached. |
 | `ui-navigation-orchestrator/` | Experimental, still-maturing orchestration layer that composes `ui-interaction` + `vs-debug` to navigate a target app's UI, maintaining a lightweight per-target-app navigation-tree cache. Replaces the retired `ui-debug-map` skill. |
 | `agent-orchestrator/` | Drives and supervises a Copilot chat agent running in a *different* Visual Studio window via AgentDebugToolkit's UIA CLI — attach, assign tasks, poll state, detect/answer prompts, run the Decomposition → implement → Audit → review → approve → commit loop. Ships helper scripts in `scripts/`: `Send-CopilotPrompt`, two chat watchers (`Watch-CopilotChatV2`, the light default, and `Watch-CopilotChatV1`, the full-tree one), `Select-ChoicePromptOption`, `Read-CopilotReply`, `Invoke-CopilotReview` and others, with manual test cases in `scripts/tests/`. |
@@ -195,12 +196,20 @@ Switching a project from the plain skill to the graph skill: re-run Initialize w
 `project-memory-management-graph` — it detects the existing trigger files and asks before
 overwriting, so both files always stay pointed at the same skill rather than drifting apart.
 
-**UI automation skills** (`ui-interaction`, `vs-debug`, `ui-navigation-orchestrator`,
-`agent-orchestrator`) are a separate family unrelated to project memory. `ui-interaction` and
+**UI automation skills** (`ui-interaction`, `ui-map`, `vs-debug`, `ui-navigation-orchestrator`,
+`agent-orchestrator`) remain separate from Roslyn code graphs. `ui-interaction` and
 `vs-debug` are stable, independent mechanism skills; `ui-navigation-orchestrator` composes them
 for UI navigation/mapping tasks and replaces the retired `ui-debug-map` skill; `agent-orchestrator`
 composes them to drive a Copilot chat session in another VS window. Each has its own
 `CURRENT_SKILL_VERSION` and changelog (see each `SKILL.md`).
+
+**Optional UI-map lifecycle:** UI-interaction v32 instructs callers to plan once per applicable
+navigation run, verify live states, then save verified transitions and observed outcomes at the
+run boundary. Ordinary reads and one-off navigation without a known map or explicit learn/reuse
+request skip map work. Existing executor guards remain unchanged; this is instruction-driven,
+not an automatic per-click hook or a claim of time savings. Graph-skill v30 adds a conditional
+reminder on Bootstrap when `ui-map` is installed. Install the updated skills and rerun Bootstrap
+to refresh existing projects' generated instructions.
 
 **Update check at first use:** skills with a Step 0 update check run it once per chat session,
 the first time they are used, to check whether a newer version exists: the check runs

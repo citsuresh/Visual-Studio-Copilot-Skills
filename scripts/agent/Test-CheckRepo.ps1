@@ -48,11 +48,13 @@ function New-Fixture([string]$Name, [switch]$NoGenerator) {
     return $root
 }
 
-function Invoke-Checker([string]$Root) {
+function Invoke-Checker([string]$Root, [switch]$RunTests) {
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $checker, '-Root', $Root, '-AsJson')
+    if ($RunTests) { $arguments += '-RunTests' }
     $saved = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $checker -Root $Root -AsJson 2>&1 | Out-String); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $saved }
+    try { $out = (& powershell.exe @arguments 2>&1 | Out-String); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $saved }
     $json = $out.Trim() | ConvertFrom-Json
-    return [pscustomobject]@{ Code = $code; Fail = [int]$json.Fail; Warn = [int]$json.Warn; Problems = @($json.Problems); Raw = $out }
+    return [pscustomobject]@{ Code = $code; Fail = [int]$json.Fail; Warn = [int]$json.Warn; Passed = $json.Passed; Problems = @($json.Problems); Raw = $out }
 }
 function Has-Problem($Result, [string]$Level, [string]$Check) { return (@($Result.Problems | Where-Object { $_.Level -eq $Level -and $_.Check -eq $Check }).Count -gt 0) }
 
@@ -194,6 +196,22 @@ try {
     Write-FixtureFile $fx 'demo\references\changelog.md' "# demo changelog`n- v1 - First version.`n"
     $r = Invoke-Checker $fx
     Assert-True ($r.Code -eq 1 -and (Has-Problem $r 'FAIL' 'version')) 'A references\changelog.md without the current version must FAIL version.'
+
+    $fx = New-Fixture 'offline-skips-live-navigation'
+    Write-FixtureFile $fx 'scripts\agent\Test-Demo.ps1' "Write-Output 'offline passed'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-UiMapNavigation.ps1' "throw 'The live navigation test must not run unattended.'`n"
+    $r = Invoke-Checker $fx -RunTests
+    Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0 -and $r.Passed.tests -eq 1) "The offline runner must execute the ordinary suite and skip live navigation: $($r.Raw)"
+
+    $fx = New-Fixture 'offline-failure-still-reported'
+    Write-FixtureFile $fx 'scripts\agent\Test-Demo.ps1' "throw 'Expected offline failure.'`n"
+    $r = Invoke-Checker $fx -RunTests
+    Assert-True ($r.Code -eq 1 -and (Has-Problem $r 'FAIL' 'tests')) 'An ordinary offline test failure must still fail the checker.'
+
+    $fx = New-Fixture 'offline-script-root-default'
+    Write-FixtureFile $fx 'scripts\agent\Test-IdleChatRename.ps1' 'param([string]$SourcePath = (Join-Path $PSScriptRoot "fixture"))'
+    $r = Invoke-Checker $fx -RunTests
+    Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0 -and $r.Passed.tests -eq 1) "A suite using a script-root parameter default must run through Command mode: $($r.Raw)"
 
     $fx = New-Fixture 'no-generator' -NoGenerator
     $r = Invoke-Checker $fx

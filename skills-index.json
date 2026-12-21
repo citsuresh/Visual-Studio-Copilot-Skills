@@ -18,16 +18,20 @@
       "whatsNew": "The skills repo clone is found through %USERPROFILE%\\.copilot\\skills-source.json instead of a fixed C:\\MyFiles\\Git path."
     },
     "project-memory-management-graph": {
-      "version": 29,
-      "whatsNew": "Graph query guidance recognizes all owning projects of linked/shared source symbols and explains that project listings match any owner while the legacy project field is only the first owner."
+      "version": 30,
+      "whatsNew": "Bootstrap adds a conditional UI-map lifecycle reminder to generated project instructions."
     },
     "push-notifications": {
       "version": 5,
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 30,
-      "whatsNew": "Adds Watch-UserInput.ps1, a check for whether the person is at the machine that counts key presses, mouse clicks and wheel scrolls and ignores mouse movement."
+      "version": 32,
+      "whatsNew": "Adds a conditional UI-map learn/reuse lifecycle for navigation callers."
+    },
+    "ui-map": {
+      "version": 1,
+      "whatsNew": "Adds a local, context-guarded UI transition map with conservative learning and per-app transfer."
     },
     "ui-navigation-orchestrator": {
       "version": 8,

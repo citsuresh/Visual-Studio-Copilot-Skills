@@ -734,4 +734,46 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Rationale:** The handled marker is a single timestamp, so skipping one sentence in the middle of the queue needs a separate list. A separate file keeps the marker logic unchanged, and the sentence stays in `user_turns.jsonl`, so the history is complete.
 - **Not done on purpose:** no "dismiss all waiting" action, and no x on a card the agent has already picked up.
 
+## 2026-12-20 - UI-map starts as a conservative local prototype
 
+- **Decision:** The first UI-map slice stores application/screen nodes and observed transitions in `%USERPROFILE%\.copilot\ui-maps\ui-maps.db`, using a small Python standard-library CLI. Route planning uses exact context preconditions and measured outcomes; edges without at least one verified success are never selected. The helper does not execute UI actions or infer task success.
+- **Rationale:** A local store lets installed local agents share app knowledge without making it project-specific or assuming cloud/isolated agents can access the user's profile. Keeping recognition, execution and task-level confirmation outside the store prevents route data from bypassing the existing UI executor's safeguards. The prototype can test whether reusing verified transitions actually reduces calls and elapsed time before adding broader learning.
+- **Not done on purpose:** no screen recognition, automatic execution, aggressive pruning, task benchmark ledger or cross-machine map import/export in this first slice. Portability remains a stated requirement; implement it after the local learning loop is validated, with imported edges requiring local verification.
+
+## 2026-12-20 - UI-map adds per-app portable transfer
+
+- **Decision:** The initial slice includes JSON export/import for one app. Export carries app identity, screen signatures/labels, actions and context guards but strips success/failure counts and timings. Import merges missing graph data without replacing local definitions; imported edges stay out of default planning until a local success is recorded. An explicit `--include-unverified` returns candidates for one-step-at-a-time live validation. Export refuses to overwrite an existing file without `--force`.
+- **Rationale:** Per-app transfer was a stated requirement. Requiring destination-machine verification preserves the useful route structure without pretending that another machine's selectors, app version or reliability measurements apply unchanged. A JSON package is inspectable and avoids shipping a database with machine-specific outcomes.
+- **Not done on purpose:** automatic execution, screen recognition, automatic pruning and task-level benchmark storage remain deferred. Exported packages can reveal UI workflows, so the skill tells the user to review before transfer.
+
+## 2026-12-20 - UI-map remains an optional independent skill
+
+- **Decision:** Expose the local route store through a standalone `ui-map` skill and add only an optional pointer from `ui-interaction`. Invoke it for an existing app map, recurring navigation, or explicit learn/transfer requests; keep UI execution and live verification with the caller's chosen executor.
+- **Rationale:** This makes shared route knowledge discoverable to local agents without requiring the UI executor or adding map lookup to every one-off interaction. The executor remains independently useful, and the map remains usable with another executor when available.
+- **Not done on purpose:** no MCP service, global/cloud synchronization, automatic route execution, or unverified shortcut discovery; the prototype must first show measured value on a recurring workflow.
+
+## 2026-12-20 - Agent-orchestrator consults UI-map only for known recurring navigation
+
+- **Decision:** Add one optional map lookup before exploratory UIA navigation for a recurring multi-transition task in a verified Visual Studio window. Require known app/node IDs, use the default planner's verified routes, and keep the map advisory; existing UI interaction and orchestration safeguards remain authoritative.
+- **Rationale:** This tests map reuse without adding lookup overhead to ordinary sends, polling, transcript reads, card answers, window discovery or steps handled by existing scripts. Requiring live state and per-transition verification prevents map data from bypassing the UI executor's safety contract.
+- **Not done on purpose:** no catalog command or guessed IDs; route learning and map-assisted benefit remain untested until a recurring low-risk pilot is chosen and measured.
+
+## 2026-12-20 - Keep UI-map out of chat-input discovery pending a measured design
+
+- **Decision:** Withdraw the uninstalled agent-orchestrator v54 map hookup; retain `ui-map` as an independent route-learning skill and retain its optional pointer from `ui-interaction`.
+- **Rationale:** The proposed integration explicitly excluded window discovery and bundled chat-input interactions, while the user's bottleneck is repeated discovery of Copilot's input control. A screen-transition map is not yet a cache of a resolved UIA control path; pursue per-window locator caching separately, with validation and fallback re-resolution, and measure its latency and reliability first.
+- **Not done on purpose:** no live UIA element cache or timing claim is made by this decision; design and benchmark that enhancement separately.
+
+
+## 2026-12-21 - Abandon the separate chat-locator prototype
+
+- **Decision:** Close the locator investigation from the preceding entry and delete its temporary review copies at the user's request. Leave production agent-orchestrator unchanged and retain the independent UI-map prototype.
+- **Rationale:** Four alternating fresh-process comparisons saved 147 ms in cold discovery/banner-refusal, not complete sends. Version checks and fallback overhead remain relevant; this limited result does not justify shipping the added complexity.
+- **Boundary:** The temporary prototype passed 472 offline assertions but was never applied or installed. Any future optimization needs a separately authorized total-sender measurement, including startup and fallback cases, with existing guards preserved.
+
+## 2026-12-21 - Wire UI maps through caller guidance and Bootstrap
+
+- **Decision:** Put the conditional plan/verify/save lifecycle in UI-interaction v32. Graph-skill v30 propagates a conditional reminder through Bootstrap's regenerated project instructions; maps remain personal and separate from Roslyn graphs.
+- **Rationale:** Make reuse and verified learning part of applicable navigation runs without extra work on ordinary reads or per-action availability checks. Hand back focus/cursor before storage; preserve executor guards, authorization and live destination checks. Unknown IDs, missing guards and map errors require safe fallback rather than invented routes or success.
+- **Alternative rejected:** A runtime per-click hook would add a cross-skill dependency and overhead. Instruction-driven guidance does not mechanically enforce future agent behavior or establish time savings.
+- **Validation boundary:** Both approved source drafts matched by hash, the generated index passed, and all eight CLI tests passed. Earlier live Learn and fresh-process Reuse verified one English VS Help/About profile; the new guidance has not been exercised in a fresh agent chat. Existing projects need installation and another Bootstrap to receive the reminder.

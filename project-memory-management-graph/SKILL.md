@@ -25,7 +25,7 @@ itself gains/changes a workflow step (not just when GraphTools or project code c
 previously-set-up project can detect it's running against stale instructions and offer to
 re-sync — without the user having to remember or manually redo anything per project.
 
-- `CURRENT_SKILL_VERSION = 29`. Bump this integer whenever an edit to this SKILL.md file changes
+- `CURRENT_SKILL_VERSION = 30`. Bump this integer whenever an edit to this SKILL.md file changes
   what Initialize, Bootstrap, End Session, or Begin Session actually *do* in a way that a
   project set up under the old version would benefit from or require re-running one of them to
   pick up (e.g.: a new step is added/removed from Bootstrap, Initialize's generated prompt file
@@ -40,6 +40,10 @@ re-sync — without the user having to remember or manually redo anything per pr
   to track this. Never hand-edit this marker; only Bootstrap writes/refreshes it (see Bootstrap
   Step 6, which now also owns writing this marker as the first line of that section).
 - Changelog (append one entry per version bump; never delete prior entries):
+  - v30 - Bootstrap adds a conditional UI-map lifecycle reminder to generated project instructions.
+    It checks installed-skill availability once, keeps UI-map independent of Roslyn graphs,
+    and leaves map queries, navigation and learning outside Bootstrap. Rerun Bootstrap to
+    propagate the reminder to an existing project.
   - v1 — introduced this versioning/staleness-check mechanism (this entry itself). Projects
     with no marker at all (set up before v1 existed) are treated as version 0 — always stale.
   - v2 — GraphTools invocation now goes through `tools\Invoke-GraphTools.ps1` (a wrapper script
@@ -453,7 +457,9 @@ project's docs or `copilot-instructions.md` contain.
   location (`%USERPROFILE%\.copilot\toolkits\GraphTools\`), and only to invoke its executables — never to modify
   files inside it, or (d) the skills repo clone `<skills repo>` (read from `%USERPROFILE%\.copilot\skills-source.json`),
   only for the installed-skill update check in Workflow 0 (`git fetch`, `git show`, and running
-  its `Install-Skills.ps1` after the user agrees) — never to edit files inside it.
+  its `Install-Skills.ps1` after the user agrees) — never to edit files inside it, or (e) a
+  read-only existence check of `%USERPROFILE%\.copilot\skills\ui-map\SKILL.md` for Bootstrap's
+  optional pointer. This exception does not permit reading map data or executing UI actions.
 - If a step would require touching a path outside this scope, stop and ask the user first
   instead of proceeding.
 
@@ -1081,6 +1087,25 @@ other steps are unaffected.
      briefly at the end of your response — don't act on it, just note it. Skip this if nothing
      recurring was noticed; don't proactively search for optimization opportunities outside of
      graph/domain-lookup work.
+   - Optional UI-map reminder: once during this Bootstrap run, check with `Test-Path` whether
+     `%USERPROFILE%\.copilot\skills\ui-map\SKILL.md` exists. If absent, omit the reminder;
+     if the check fails, report that the optional availability check could not be completed
+     and omit it. Do not create or inspect a map database, invoke its CLI, or run UI actions.
+     This applies in docs-only mode too and adds no GraphTools work. When the skill exists,
+     write the following as one bullet in the regenerated section, not as an add-if-missing
+     Project Guidelines note:
+
+     - UI maps: when `ui-map` is installed, follow `ui-interaction`'s optional map lifecycle
+       for recurring navigation, a known applicable app map, or an explicit learn/reuse request.
+       Use locally verified, context-matching routes with known app/node IDs and save verified
+       transitions and observed outcomes through `ui-map`. Preserve live state checks and all
+       executor safety/confirmation rules. If either skill or map information is unavailable,
+       use the normal UI executor. Skip map work for unrelated tasks; for one-off navigation
+       without a known map, use it only when explicitly requested. UI-map remains advisory and
+       per-user, separate from the Roslyn code graph.
+
+     Verify the generated section contains exactly one `- UI maps:` bullet when available
+     and none when omitted. Keep the read-aloud bullet added by Step 7c last, as before.
    - Update `docs/CODE_SUMMARY.md` when: a new project is added, a new structural class/service
      is added, a component's responsibility changes, or a project/component dependency changes.
      Do not update for routine bug fixes or small edits that don't affect structure. Ensure the
