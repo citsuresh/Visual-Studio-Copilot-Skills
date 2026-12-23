@@ -1,52 +1,66 @@
 param(
-	[string]$Owner = '',  # which repo's live chat to stop (default: the git root, else the current folder)
-	[string]$Data = ''    # the data folder to stop (default: the active live chat of that repo, from the pointer file)
+    [string]$Owner = '',
+    [string]$Data = '',
+    [switch]$KeepPill  # the pill calls this helper while closing itself
 )
-# Stops the live chat of this repo (listener, speech model, window, acknowledger), writes the end marker to
-# sessions.jsonl and prints the marker line that the agent puts into the main chat reply.
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'LiveChatSession.ps1')
 if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
-$Owner = "$Owner".Trim()
-$data = Join-Path $Owner '.live-chat'  # the layout before one folder per chat
-try { $active = Get-Content (Join-Path $env:USERPROFILE '.copilot\live-chat\active.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $active = $null }
-if ($Data) { $data = $Data } elseif ($active -and $active.owner -eq $Owner -and $active.dataFolder -and (Test-Path $active.dataFolder)) { $data = $active.dataFolder }
-$sessionsFile = Join-Path $data 'sessions.jsonl'
-if (-not (Test-Path $data)) { Write-Output "No live chat folder for $Owner."; exit 1 }
-
-$open = $null
-if (Test-Path $sessionsFile) {
-	foreach ($line in Get-Content $sessionsFile) {
-		try { $e = $line | ConvertFrom-Json } catch { continue }
-		if ($e.event -eq 'started') { $open = $e } elseif ($e.event -eq 'ended' -and $open -and $e.id -eq $open.id) { $open = $null }
-	}
+$Owner = [IO.Path]::GetFullPath("$Owner".Trim())
+$pointerFile = Join-Path $env:USERPROFILE '.copilot\live-chat\active.json'
+$active = if (Test-Path -LiteralPath $pointerFile) { Get-Content -LiteralPath $pointerFile -Raw | ConvertFrom-Json } else { $null }
+# Do not use $data as a local: PowerShell would overwrite the public $Data parameter.
+$folder = $Data
+if (-not $folder -and $active -and $active.owner -and [IO.Path]::GetFullPath($active.owner) -eq $Owner) { $folder = $active.dataFolder }
+if (-not $folder) {
+    $root = Join-Path $Owner '.live-chat'
+    $candidates = @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'sessions.jsonl') })
+    if ($candidates.Count -eq 1) { $folder = $candidates[0].FullName }
+    elseif (Test-Path -LiteralPath (Join-Path $root 'sessions.jsonl')) { $folder = $root }
+    elseif ($candidates.Count -gt 1) { throw 'More than one conversation folder exists without an active pointer. Specify -Data; no process was terminated.' }
+    else { Write-Output 'LIVE CHAT STOPPED: no recorded session or owned processes.'; return }
 }
-
-# Stop only processes that belong to this data folder or to the live chat scripts.
-$dataPattern = [regex]::Escape($data)
-$status = $null
-try { $status = Get-Content (Join-Path $data 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
-$stopped = New-Object System.Collections.ArrayList
-$listener = $null
-if ($status -and $status.pid) { $listener = Get-CimInstance Win32_Process -Filter "ProcessId = $($status.pid)" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'live_transcribe' } }
-$targets = @()
-if ($listener) {
-	$targets += @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($listener.ProcessId)" -ErrorAction SilentlyContinue)  # the speech model worker
-	$targets += $listener
-}
-$targets += @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -match 'live_chat_pill' -and $_.CommandLine -match $dataPattern })
-$targets += @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Watch-Acknowledge' -and $_.CommandLine -match $dataPattern })
-foreach ($process in $targets) { Stop-Process -Id $process.ProcessId -ErrorAction SilentlyContinue; [void]$stopped.Add($process.ProcessId) }
-if ($status) { $status.state = 'stopped'; [IO.File]::WriteAllText((Join-Path $data 'status.json'), ($status | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) }
-Remove-Item (Join-Path $data 'speaker.pid'), (Join-Path $data 'stop.flag') -ErrorAction SilentlyContinue
-
-if (-not $open) { Write-Output "LIVE CHAT STOPPED (no open session was recorded). Processes stopped: $($stopped.Count)."; exit 0 }
-$end = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-function Count-Since([string]$file) {
-	$path = Join-Path $data $file
-	if (-not (Test-Path $path)) { return 0 }
-	return @(Get-Content $path | Where-Object { $_ } | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.utc -ge $open.utc -and $_.utc -le $end }).Count
-}
-$sentences = Count-Since 'user_turns.jsonl'
-$cards = Count-Since 'assistant_turns.jsonl'
-$closing = [pscustomobject]@{ event = 'ended'; id = $open.id; utc = $end; userSentences = $sentences; agentCards = $cards }
-[IO.File]::AppendAllText($sessionsFile, ($closing | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
-Write-Output "LIVE CHAT ENDED id=$($open.id) from $($open.utc) to $end repo=$Owner chat=$($open.chat) ($sentences spoken sentences, $cards agent cards; files in $data)"
+$folder = [IO.Path]::GetFullPath($folder)
+if (-not (Test-Path -LiteralPath $folder -PathType Container)) { Write-Output 'LIVE CHAT STOPPED: recorded folder is already absent.'; return }
+[IO.File]::WriteAllText((Join-Path $folder 'closed.flag'), 'closed')
+[IO.File]::WriteAllText((Join-Path $folder 'stop.flag'), 'stop')
+$mutex = Enter-LiveChatLifecycle
+try {
+    $failures = New-Object System.Collections.Generic.List[string]
+    $roles = @('speaker','worker','listener','acknowledger')
+    if (-not $KeepPill) { $roles += 'pill' }
+    foreach ($role in $roles) {
+        try { Stop-LiveChatOwnedProcess -Folder $folder -Role $role }
+        catch { $failures.Add("$role`: $($_.Exception.Message)"); Write-Warning $failures[$failures.Count - 1] }
+    }
+    $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $statusPath = Join-Path $folder 'status.json'
+    $detail = if ($failures.Count) { 'Shutdown incomplete: ' + ($failures -join '; ') } else { 'The live conversation was closed.' }
+    [IO.File]::WriteAllText($statusPath, (@{ state = 'stopped'; detail = $detail; updatedUtc = $now } | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+    $sessionsFile = Join-Path $folder 'sessions.jsonl'
+    $open = @{}
+    if (Test-Path -LiteralPath $sessionsFile) {
+        foreach ($line in Get-Content -LiteralPath $sessionsFile) {
+            if (-not $line.Trim()) { continue }
+            $entry = $line | ConvertFrom-Json
+            if ($entry.event -eq 'started') { $open[$entry.id] = $entry }
+            elseif ($entry.event -eq 'ended') { $open.Remove($entry.id) }
+        }
+    }
+    foreach ($session in @($open.Values | Sort-Object utc)) {
+        $counts = @{}
+        foreach ($name in @('user_turns','assistant_turns')) {
+            $path = Join-Path $folder "$name.jsonl"
+            $counts[$name] = if (Test-Path -LiteralPath $path) { @(Get-Content -LiteralPath $path | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.utc -ge $session.utc -and $_.utc -le $now }).Count } else { 0 }
+        }
+        $end = @{ event = 'ended'; id = $session.id; utc = $now; userSentences = $counts.user_turns; agentCards = $counts.assistant_turns; detail = $detail }
+        [IO.File]::AppendAllText($sessionsFile, ($end | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
+        Write-Output "LIVE CHAT ENDED id=$($session.id) from $($session.utc) to $now repo=$($session.owner) chat=$($session.chat) ($($counts.user_turns) spoken sentences, $($counts.assistant_turns) agent cards; files in $folder)"
+    }
+    if (-not $open.Count) { Write-Output 'LIVE CHAT STOPPED: session was already ended or no start marker exists.' }
+    if (-not $failures.Count -and (Test-Path -LiteralPath $pointerFile)) {
+        $current = Get-Content -LiteralPath $pointerFile -Raw | ConvertFrom-Json
+        if ($current.dataFolder -and [IO.Path]::GetFullPath($current.dataFolder) -eq $folder) { Remove-Item -LiteralPath $pointerFile }
+    }
+    if ($failures.Count) { throw $detail }
+} finally { $mutex.ReleaseMutex(); $mutex.Dispose() }

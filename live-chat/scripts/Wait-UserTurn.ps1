@@ -24,7 +24,12 @@ if (-not (Test-Path $marker)) {
 	[IO.File]::WriteAllText($marker, $(if ($last) { $last.utc } else { '' }))
 }
 $start = Get-Date
+try {
 do {
+	if ((Test-Path -LiteralPath (Join-Path $Folder 'closed.flag')) -or (Test-Path -LiteralPath (Join-Path $Folder 'stop.flag'))) {
+		Write-Output 'LIVE CHAT STOPPED: the conversation was closed; no speech was delivered.'
+		return
+	}
 	[IO.File]::WriteAllText($listeningFlag, '1')
 	$handled = [IO.File]::ReadAllText($marker).Trim()
 	$new = @(Read-Turns | Where-Object { $_.utc -gt $handled })
@@ -42,3 +47,6 @@ do {
 	if ($NoWait) { return }
 	Start-Sleep -Milliseconds 500
 } while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSeconds)
+} finally {
+	if (Test-Path -LiteralPath $listeningFlag) { Remove-Item -LiteralPath $listeningFlag }
+}

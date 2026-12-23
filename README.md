@@ -39,6 +39,14 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 | `.githooks/` | `pre-commit` regenerates and stages `skills-index.json` whenever a `SKILL.md` is committed. `pre-push` warns (never blocks) if a `SKILL.md` in the pushed commits changed but its `CURRENT_SKILL_VERSION` did not, judged over the whole push so several commits before the final bump are fine. Enable once per clone: `git config core.hooksPath .githooks`. |
 | `tests/` | Manual test cases for `Install-Skills.ps1`. Test cases for the other scripts sit next to them, in each skill's `scripts/tests/` folder. |
 
+Live-chat v4 requires spoken results followed by another wait in the same agent turn, not a
+final main-chat answer while active. Closing blocks new cards and speech, stops only processes
+with matching recorded creation identities, and reconciles session markers. Failed cleanup stays
+visible in the pill. Microphone capture does not establish agent availability, and instructions
+cannot guarantee that the host keeps an agent turn alive; fresh-chat feedback remains pending.
+The 10 shutdown tests use disposable processes and simulated speech, never microphone or audio.
+No installed skills are updated by these source changes.
+
 Each of the two project-memory skills has three workflows: **Bootstrap** (start of session /
 first-time setup), **End Session** (cheap end-of-session snapshot), and **Initialize** (one-time
 setup that wires the skill into a project's own short trigger prompts). The UI automation and

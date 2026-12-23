@@ -310,12 +310,30 @@ def main():
 			return write_problem(args.out, "The microphone could not be opened: " + str(error))
 		try:
 			while not stop.is_set():
+				if os.path.exists(os.path.join(args.out, "closed.flag")):
+					stop.set()
+					break
 				worker = Worker(args.worker, args.model, on_text)
+				created, exited, kernel, user = (ctypes.c_ulonglong() for _ in range(4))
+				if not ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(worker.proc._handle)), ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel), ctypes.byref(user)):
+					worker.kill()
+					return write_problem(args.out, "Cannot record speech-worker ownership; no unverified worker will be left running.")
+				try:
+					atomic_write(os.path.join(args.out, "worker-process.json"), json.dumps({"pid": worker.proc.pid, "createdFileTime": str(created.value), "folder": os.path.abspath(args.out), "role": "worker"}))
+				except OSError as error:
+					worker.kill()
+					return write_problem(args.out, "Cannot save speech-worker ownership: " + str(error))
 				state["sessions"] += 1
 				write_status("loading-model")
 				deadline = time.time() + 180
 				while not worker.ready.is_set() and worker.alive() and time.time() < deadline:
+					if os.path.exists(os.path.join(args.out, "closed.flag")):
+						worker.kill()
+						stop.set()
+						break
 					worker.ready.wait(0.5)
+				if stop.is_set():
+					break
 				if not worker.ready.is_set():
 					worker.kill()
 					state["detail"] = "The speech model worker did not become ready: " + " | ".join(worker.errors[-3:])
@@ -328,7 +346,7 @@ def main():
 				silent_chunks = 0
 				paused = False
 				while not stop.is_set() and worker.bytes_sent < session_limit and worker.alive():
-					if os.path.exists(stop_path) or (args.max_seconds and time.time() - started >= args.max_seconds):
+					if os.path.exists(stop_path) or os.path.exists(os.path.join(args.out, "closed.flag")) or (args.max_seconds and time.time() - started >= args.max_seconds):
 						stop.set()
 						break
 					try:

@@ -12,7 +12,7 @@ import argparse
 import ctypes
 import json
 import os
-import signal
+import subprocess
 import sys
 import time
 import tkinter as tk
@@ -120,6 +120,8 @@ class Pill:
 	def __init__(self, folder, close_after_stop):
 		self.folder = folder
 		self.close_after_stop = close_after_stop
+		self.closing = False
+		self.close_error = None
 		saved = load_settings(folder)
 		self.width = min(max(saved["width"], MIN_WIDTH), MAX_WIDTH) if isinstance(saved.get("width"), int) else DEFAULT_WIDTH
 		self.cards_max = min(max(saved["cards_max"], MIN_CARDS), MAX_CARDS) if isinstance(saved.get("cards_max"), int) else DEFAULT_CARDS_MAX
@@ -230,8 +232,8 @@ class Pill:
 		self.menu.add_command(label="Stop listening", command=self.stop_listening)
 		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
-		self.menu.add_command(label="Close pill only", command=self.close_pill)
-		self.menu.add_command(label="Close pill and stop listening", command=self.close_and_stop)
+		self.menu.add_command(label="Close live chat", command=self.close_and_stop)
+		root.protocol("WM_DELETE_WINDOW", self.close_and_stop)
 		self.bind_all_children(root)
 		for part in (self.top, self.dot, self.state):  # the title bar shows the four-way arrow, as it moves the window when dragged
 			part.configure(cursor="fleur")
@@ -349,33 +351,37 @@ class Pill:
 									"mic_muted": os.path.exists(self.flag_path("mic-muted.flag")),
 									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed})
 
-	def stop_speech(self):
-		"""End the speech process that Speak-InPill.ps1 recorded in speaker.pid (the file exists only while it speaks)."""
-		try:
-			with open(self.flag_path("speaker.pid"), encoding="utf-8") as handle:
-				os.kill(int(handle.read().strip()), signal.SIGTERM)
-		except (OSError, ValueError):
-			pass
-
 	def close_pill(self):
-		self.save_state()
-		self.stop_speech()
-		self.root.destroy()
+		self.close_and_stop()
 
 	def close_and_stop(self):
-		"""Stop the listener (only when its status is fresh, so a reused process id is never touched) and close the pill."""
-		self.save_state()
-		self.stop_speech()
-		status = read_json(os.path.join(self.folder, "status.json"))
-		if status.get("state") not in (None, "stopped") and age_seconds(status.get("updatedUtc")) < 10 and status.get("pid"):
-			self.stop_listening()
-			try:
-				os.kill(int(status["pid"]), signal.SIGTERM)
-				status["state"] = "stopped"
-				with open(os.path.join(self.folder, "status.json"), "w", encoding="utf-8") as handle:
-					json.dump(status, handle, indent=1)
-			except (OSError, ValueError):
-				pass
+		"""Block new speech first, then stop only recorded owned processes and reconcile the session."""
+		if self.closing:
+			return
+		self.closing = True
+		self.close_error = None
+		try:
+			self.save_state()
+			for name in ("closed.flag", "stop.flag"):
+				with open(self.flag_path(name), "w", encoding="utf-8") as handle:
+					handle.write("closed")
+			stop_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Stop-LiveChat.ps1")
+			if not os.path.isfile(stop_script):
+				raise OSError("Stop-LiveChat.ps1 is missing; restore the live-chat scripts before retrying close.")
+			powershell = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+			result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File", stop_script,
+									 "-Data", self.folder, "-KeepPill"], capture_output=True, text=True, timeout=20,
+									 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+			with open(self.flag_path("shutdown.log"), "a", encoding="utf-8") as handle:
+				handle.write(result.stdout + result.stderr)
+			if result.returncode:
+				raise OSError("Owned shutdown failed; see shutdown.log. Retry close after correcting the reported ownership or setup error.")
+		except (OSError, subprocess.TimeoutExpired) as error:
+			self.log_error()
+			self.close_error = "Close failed: " + str(error)
+			self.state.config(text=self.close_error, fg=RED)
+			self.closing = False
+			return
 		self.root.destroy()
 
 	def update_buttons(self):
@@ -799,6 +805,8 @@ class Pill:
 			colour, label = AMBER, "Waiting for the listener..."
 		else:
 			colour, label = AMBER, "Starting"
+		if self.close_error:
+			colour, label = RED, self.close_error
 		self.dot.itemconfig(self.dot_item, fill=colour)
 		if queued_count:
 			label += "  (%d waiting)" % queued_count
@@ -843,8 +851,8 @@ class Pill:
 		if state == "stopped":
 			self.stopped_since = self.stopped_since or datetime.now()
 			if self.close_after_stop and (datetime.now() - self.stopped_since).total_seconds() > self.close_after_stop:
-				self.root.destroy()
-				return False
+				self.close_and_stop()
+				return not self.closing
 		else:
 			self.stopped_since = None
 		return True

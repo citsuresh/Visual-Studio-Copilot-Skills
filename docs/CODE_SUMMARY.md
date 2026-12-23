@@ -83,12 +83,18 @@ Scoped title reads and optional `-DelaySeconds 2` reduce overhead; timings are h
 
 `vs-copilot-chat-voice` adds assistant-side policy for the separate VsCopilotChatVoice
 application: explicit one-shot prototype handoffs, dual-version content and live VS ownership.
-
-`live-chat` (v1) is an optional spoken two-way conversation: `live_transcribe.py` streams the microphone to the local Nemotron
-worker of VS Copilot Chat Voice, `live_chat_pill.py` shows both sides as chat cards, and `Speak-InPill.ps1` speaks replies with
-word highlight and stops when the person speaks (barge-in). Conversation files live in `%USERPROFILE%\.copilot\live-chat\`.
 Automatic delivery and authoritative Speaker state require the unavailable production bridge.
 No runtime helper or application binary is bundled; the existing installer/index discover v1.
+
+`live-chat` v4 is an optional local spoken conversation: the Python listener streams the microphone
+to the existing Nemotron worker, the Tk pill shows cards, and `Speak-InPill.ps1` speaks with word
+highlight and barge-in. Transcripts/settings live under the working repo's `.live-chat\<chat id>\`;
+only an active pointer is machine-wide. `LiveChatSession.ps1` shares speech/lifecycle guards and
+PID-plus-creation-time ownership for Start/Speak/Stop. The listener records its worker's native
+creation identity. Closing blocks new speech, cleans up owned roles and reconciles start/end
+records; failed cleanup remains visible. `Test-LiveChatShutdown.py` uses disposable processes and
+non-speaking fixtures. Instructions require the same-turn agent loop but cannot enforce host
+runtime continuity or wake an idle agent; fresh-chat feedback remains pending.
 
 | Skill | Purpose |
 |---|---|

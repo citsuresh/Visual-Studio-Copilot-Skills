@@ -4,6 +4,11 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
+2026-12-23: Live-chat v4 sources now include the approved same-turn conversation rules and owned shutdown/speech guards. Stop's Data/data collision is fixed; closing blocks new speech and reconciles session records without killing unverified PIDs.
+- Ten shutdown tests, five setup tests and cancellation checks pass with disposable fixtures and no audio. Fresh-chat continuity, real audibility and manual close behavior remain for user feedback; installed skills are unchanged.
+- Remaining enhancement items: pickup ordering, UI cursor instructions, always-on-top, user-speech idle timeout, copying, and dynamic microphone/speaker mute menu items. Research the requested live usage meter only after verification/commit; no usage display is implemented.
+- Preserve pre-existing routine-checker/docs changes and keep generated copilot-instructions out of this commit. No installation or push is approved.
+
 2026-12-21: Approved UI-interaction/Bootstrap map lifecycle wiring applied; verified Help/About pilot retained; locator optimization remains abandoned.
 - Added `ui-map/scripts/ui_map.py`: Python 3.10+ standard-library CLI with per-user SQLite storage, context-guarded weighted route planning, measured transition outcomes and per-app JSON export/import. Imported edges carry no outcome history and remain candidates until verified locally.
 - Added `ui-map/SKILL.md` v1. UI-interaction v32 now describes the optional caller plan/verify/save lifecycle; graph-skill v30 propagates a conditional Bootstrap reminder. Neither skill depends on the other; no runtime hook or executor change was added.

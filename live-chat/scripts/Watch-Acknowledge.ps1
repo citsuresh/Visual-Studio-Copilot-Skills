@@ -18,6 +18,7 @@ if (-not (Test-Path $marker)) { $last = Read-Lines $turns | Select-Object -Last 
 $phrases = @('Noted. I will answer after this step.', 'Heard you. I will come back to that in a moment.', 'Got it. Answering as soon as this step is done.')
 $n = 0
 while ($true) {
+	if ((Test-Path -LiteralPath (Join-Path $Folder 'closed.flag')) -or (Test-Path -LiteralPath (Join-Path $Folder 'stop.flag'))) { break }
 	try {
 		$status = Get-Content (Join-Path $Folder 'status.json') -Raw | ConvertFrom-Json
 		if ($status.state -eq 'stopped') { break }

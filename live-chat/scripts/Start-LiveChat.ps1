@@ -13,8 +13,9 @@ $ErrorActionPreference = 'Stop'
 # Starts the live microphone listener and the floating chat pill (each only if it is not already running).
 # The pill remembers its position and the mic/voice mute states in pill-settings.json.
 $d = $PSScriptRoot  # the scripts; conversation files and settings live in the data folder of the repo
+. (Join-Path $d 'LiveChatSession.ps1')
 if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
-$Owner = "$Owner".Trim()
+$Owner = [IO.Path]::GetFullPath("$Owner".Trim())
 $Chat = "$Chat".Trim()
 if (-not $Chat) {  # the start command itself was just logged in the event log of its own chat, so that log is the newest
 	$logs = Join-Path $env:LOCALAPPDATA 'Microsoft\VisualStudio\CopilotCli\session-state'
@@ -30,9 +31,9 @@ function Test-Running([string]$mutexName) {  # the listener and the window each 
 }
 # Only one live chat can be active: there is one microphone, so two chats would hear the same words.
 $pointerFile = Join-Path $shared 'active.json'
-try { $active = Get-Content $pointerFile -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $active = $null }
-if ($active -and $active.dataFolder -and ($active.dataFolder -ne $data) -and ((Test-Running 'Global\LiveChatListener') -or (Test-Running 'Global\LiveChatPill'))) {
-	Write-Output "Live chat is already active for $($active.owner). Close it (the X on its window) before starting it here."
+$active = if (Test-Path -LiteralPath $pointerFile) { Get-Content -LiteralPath $pointerFile -Raw | ConvertFrom-Json } else { $null }
+if (((Test-Running 'Global\LiveChatListener') -or (Test-Running 'Global\LiveChatPill')) -and (-not $active -or -not $active.dataFolder -or [IO.Path]::GetFullPath($active.dataFolder) -ne [IO.Path]::GetFullPath($data))) {
+	Write-Output 'Live chat is already active or its ownership pointer is missing. Close that conversation before starting this one; no recovery bypass was attempted.'
 	exit 3
 }
 function Set-StartupStatus([string]$State, [string]$Detail) {
@@ -65,9 +66,13 @@ $listenerAlive = Test-Running 'Global\LiveChatListener'
 if (-not $CheckOnly) {
 	New-Item -ItemType Directory $data, $shared -Force | Out-Null
 	[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
-	if (-not $listenerAlive) { Set-StartupStatus 'checking' 'Checking Python packages, the existing speech model and worker, microphone and speech output.' }
+	if (-not $listenerAlive) {
+		foreach ($name in @('closed.flag','stop.flag')) { $path = Join-Path $data $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
+		Set-StartupStatus 'checking' 'Checking Python packages, the existing speech model and worker, microphone and speech output.'
+	}
 	if (-not (Test-Running 'Global\LiveChatPill')) {
 		$pill = Start-Process $pythonw -ArgumentList "`"$d\live_chat_pill.py`" --dir `"$data`"" -PassThru
+		Write-LiveChatProcessRecord -Folder $data -Role 'pill' -Process $pill
 		$pillDeadline = (Get-Date).AddSeconds(10)
 		while (-not (Test-Running 'Global\LiveChatPill') -and -not $pill.HasExited -and (Get-Date) -lt $pillDeadline) { Start-Sleep -Milliseconds 100; $pill.Refresh() }
 		if (-not (Test-Running 'Global\LiveChatPill')) { Write-Output "LIVE CHAT SETUP NEEDED: the conversation window could not open; see $(Join-Path $data 'pill-error.log')."; exit 5 }
@@ -128,23 +133,22 @@ if (-not $listenerAlive) {
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds --worker `"$($setup.worker)`" --model `"$($setup.model)`""
 	if (-not $Clear) { $arguments += ' --keep' }
 	$listener = Start-Process $python -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $data 'listener.log')
+	Write-LiveChatProcessRecord -Folder $data -Role 'listener' -Process $listener
 	Write-Output 'Listener started.'
 	$deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
 	do {
 		Start-Sleep -Milliseconds 700
 		$listener.Refresh()
 		try { $status = Get-Content (Join-Path $data 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $status = $null }
-		$windowClosed = -not (Test-Running 'Global\LiveChatPill')
+		$windowClosed = (Test-Path -LiteralPath (Join-Path $data 'closed.flag')) -or -not (Test-Running 'Global\LiveChatPill')
 		$settled = $windowClosed -or $listener.HasExited -or ($status -and $status.pid -eq $listener.Id -and $status.state -in 'setup-problem', 'worker-failed', 'listening')
 	} while (-not $settled -and (Get-Date) -lt $deadline)
 	if ($windowClosed -or $listener.HasExited -or -not $status -or $status.pid -ne $listener.Id -or $status.state -ne 'listening') {
 		$detail = "Listener startup failed or timed out after $StartupTimeoutSeconds seconds; see $(Join-Path $data 'listener.log')."
 		if ($status -and $status.pid -eq $listener.Id -and $status.detail) { $detail = $status.detail }
 		if ($windowClosed) { $detail = 'The conversation window was closed before the listener became ready.' }
-		if (-not $listener.HasExited) {
-			Get-CimInstance Win32_Process -Filter "ParentProcessId = $($listener.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId }
-			Stop-Process -Id $listener.Id
-		}
+		Stop-LiveChatOwnedProcess -Folder $data -Role 'worker'
+		if (-not $listener.HasExited) { $listener.Kill() }
 		Set-StartupStatus 'setup-problem' $detail
 		Write-Output "LIVE CHAT SETUP NEEDED: $detail"
 		exit 5
@@ -164,8 +168,9 @@ if ($listenerAlive) {
 	if ($open) { Write-Output "LIVE CHAT RUNNING id=$($open.id) since $($open.utc)" }
 }
 # The acknowledger answers "heard you" by itself when the person speaks while the agent is busy.
-$watcherRunning = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'Watch-Acknowledge' }).Count -gt 0
-if (-not $watcherRunning) {
-	Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$d\Watch-Acknowledge.ps1`"", '-Folder', "`"$data`"" -WindowStyle Hidden
+$watcher = Get-LiveChatOwnedProcess -Folder $data -Role 'acknowledger'
+if (-not $watcher) {
+	$watcher = Start-Process powershell -ArgumentList '-NoProfile', '-File', "`"$d\Watch-Acknowledge.ps1`"", '-Folder', "`"$data`"" -WindowStyle Hidden -PassThru
+	Write-LiveChatProcessRecord -Folder $data -Role 'acknowledger' -Process $watcher
 	Write-Output 'Acknowledger started.'
-} else { Write-Output 'Acknowledger already running.' }
+} else { $watcher.Dispose(); Write-Output 'Acknowledger already running.' }

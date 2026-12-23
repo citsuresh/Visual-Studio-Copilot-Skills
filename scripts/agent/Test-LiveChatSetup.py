@@ -93,18 +93,20 @@ class SetupTests(unittest.TestCase):
 
     def test_starter_setup_and_readiness_gates_with_mocked_processes(self):
         runner = self.file(self.root / "runner.ps1", RUNNER)
-        for scenario in ("missing", "speech-missing", "ready", "worker-failed", "timeout", "closed", "existing-stale", "check-only"):
+        for scenario in ("missing", "speech-missing", "ready", "worker-failed", "timeout", "closed", "existing-stale", "check-only", "unknown-owner"):
             with self.subTest(scenario=scenario):
                 fixture = self.root / scenario
                 fixture.mkdir()
                 result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-File", str(runner), "-Starter", str(options.scripts / "Start-LiveChat.ps1"), "-Fixture", str(fixture), "-Scenario", scenario], capture_output=True, text=True)
-                expected_code = 0 if scenario in ("ready", "check-only") else 5
+                expected_code = 0 if scenario in ("ready", "check-only") else (3 if scenario == "unknown-owner" else 5)
                 self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
                 events = (fixture / "events.txt").read_text(encoding="utf-8-sig").splitlines() if (fixture / "events.txt").exists() else []
                 data = fixture / "owner" / ".live-chat" / "test-chat"
-                if scenario == "check-only":
+                if scenario in ("check-only", "unknown-owner"):
                     self.assertFalse(events)
                     self.assertFalse(data.exists())
+                    if scenario == "unknown-owner":
+                        self.assertIn("ownership pointer is missing", result.stdout)
                 elif scenario in ("missing", "speech-missing"):
                     self.assertEqual(events, ["pill"])
                     self.assertEqual(json.loads((data / "status.json").read_text(encoding="utf-8-sig"))["state"], "setup-problem")
@@ -148,7 +150,7 @@ New-Item -ItemType File (Join-Path $Fixture 'pythonw.exe') | Out-Null
 function Get-Command { param($Name, $ErrorAction) [pscustomobject]@{ Source = $fakePython } }
 function Test-SpeechOutput { [pscustomobject]@{ Ready = $Scenario -ne 'speech-missing'; Detail = 'fixture missing voice' } }
 $script:pillOpen = $false
-function Test-Running { param($Name) if ($Name -eq 'Global\LiveChatPill') { return $script:pillOpen }; return $Name -eq 'Global\LiveChatListener' -and $Scenario -eq 'existing-stale' }
+function Test-Running { param($Name) if ($Name -eq 'Global\LiveChatPill') { return $script:pillOpen }; return $Name -eq 'Global\LiveChatListener' -and $Scenario -in @('existing-stale','unknown-owner') }
 function Start-Sleep { param($Milliseconds) }
 function Get-CimInstance { param($ClassName, $Filter) }
 function Stop-Process { param($Id) Add-Content (Join-Path $Fixture 'events.txt') "stop-$Id" }
@@ -163,7 +165,12 @@ function Start-Process {
   [IO.File]::WriteAllText($path, (@{ state = $state; pid = 24680; updatedUtc = [DateTime]::UtcNow.ToString('o'); detail = 'fixture worker detail' } | ConvertTo-Json))
   if ($Scenario -eq 'closed') { $script:pillOpen = $false }
  }
- if ($PassThru) { $process = [pscustomobject]@{ Id = 24680; HasExited = $false }; $process | Add-Member ScriptMethod Refresh {}; return $process }
+ if ($PassThru) {
+  $process = [pscustomobject]@{ Id = 24680; HasExited = $false; StartTime = [DateTime]::Now; SessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId }
+  $process | Add-Member ScriptMethod Refresh {}
+  $process | Add-Member ScriptMethod Kill { Add-Content (Join-Path $Fixture 'events.txt') "stop-$($this.Id)" }
+  return $process
+ }
 }
 $Clear = $false
 $Chat = 'test-chat'
@@ -176,7 +183,9 @@ $Model = ''
 $StartupTimeoutSeconds = 1
 if ($Scenario -eq 'existing-stale') {
  $data = Join-Path $Owner '.live-chat\test-chat'
- New-Item -ItemType Directory $data -Force | Out-Null
+ $pointer = Join-Path $env:USERPROFILE '.copilot\live-chat\active.json'
+ New-Item -ItemType Directory $data, (Split-Path $pointer -Parent) -Force | Out-Null
+ [IO.File]::WriteAllText($pointer, (@{owner=$Owner;dataFolder=$data} | ConvertTo-Json))
  [IO.File]::WriteAllText((Join-Path $data 'status.json'), (@{ state = 'loading-model'; pid = 12345; updatedUtc = [DateTime]::UtcNow.AddMinutes(-1).ToString('o') } | ConvertTo-Json))
 }
 $errors = $null
