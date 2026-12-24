@@ -180,6 +180,21 @@ class Pill:
 		root.attributes("-alpha", 0.95)
 		root.configure(bg=BG)
 
+		import live_chat_usage
+		import live_chat_uia
+		self.usage_module = live_chat_usage
+		self.usage_reader = live_chat_uia.ResponseUsageReader(self.folder)
+		self.usage = live_chat_usage.UsageAnimation()
+		self.usage_job = None
+		self.usage_next_poll = 0.0
+		self.usage_text = None
+		self.usage_note = ""
+		try:
+			self.usage_animations = live_chat_usage.animations_enabled()
+		except OSError as error:
+			self.usage_animations = False
+			self.usage_note = str(error)
+
 		self.top = tk.Frame(root, bg=BG)
 		self.top.pack(fill="x", padx=14, pady=(10, 4))
 		self.dot = tk.Canvas(self.top, width=14, height=14, bg=BG, highlightthickness=0)
@@ -218,6 +233,16 @@ class Pill:
 			button.bind("<Button-1>", lambda event, name=flag: (self.toggle_flag(name), "break")[1])
 			setattr(self, attribute, button)
 			self.buttons.append(button)
+
+		self.usage_row = tk.Frame(root, bg=BG)
+		self.usage_inner = tk.Frame(self.usage_row, bg=BG)
+		self.usage_inner.pack()
+		self.usage_bolt = tk.Canvas(self.usage_inner, width=26, height=26, bg=BG, highlightthickness=0)
+		self.usage_bolt.pack(side="left")
+		self.usage_bolt_item = self.usage_bolt.create_polygon(14, 2, 5, 14, 12, 14, 9, 24, 21, 11, 14, 11, fill=BLUE, outline="")
+		self.usage_label = tk.Label(self.usage_inner, text=self.usage.label(), bg=BG, fg=BLUE,
+				font=("Segoe UI Semibold", 10), justify="left", wraplength=max(240, self.width - 68))
+		self.usage_label.pack(side="left", padx=(2, 0))
 
 		self.body = tk.Frame(root, bg=BG)
 		self.body.pack(fill="x", padx=12, pady=(0, 10))
@@ -290,6 +315,7 @@ class Pill:
 		self.fixed_height = True
 		self.set_metrics()
 		self.canvas.config(width=self.canvas_w)
+		self.usage_label.config(wraplength=max(240, self.width - 68))
 		self.resizing = True  # keep the top-left corner where it is
 		self.rewrap()  # redraw the cards once, with the new wrap width
 		self.fit()
@@ -360,11 +386,15 @@ class Pill:
 			return
 		self.closing = True
 		self.close_error = None
+		self.stop_usage_animation()
 		try:
 			self.save_state()
 			for name in ("closed.flag", "stop.flag"):
 				with open(self.flag_path(name), "w", encoding="utf-8") as handle:
 					handle.write("closed")
+			reader = getattr(self, "usage_reader", None)
+			if reader is not None:
+				reader.close()
 			stop_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Stop-LiveChat.ps1")
 			if not os.path.isfile(stop_script):
 				raise OSError("Stop-LiveChat.ps1 is missing; restore the live-chat scripts before retrying close.")
@@ -607,6 +637,8 @@ class Pill:
 		"""Minimize: hide the cards and the resize grip so only the header line remains (the window has no taskbar button to minimize to)."""
 		self.collapsed = not self.collapsed
 		if self.collapsed:
+			self.usage_row.pack_forget()
+			self.stop_usage_animation()
 			self.body.pack_forget()
 			self.grip.place_forget()
 		else:
@@ -753,7 +785,54 @@ class Pill:
 				markers.append({"role": "marker", "utc": utc, "text": "Live chat ended  %s%s  (%s sentences, %s cards)" % (name, length, row.get("userSentences", "?"), row.get("agentCards", "?"))})
 		return markers
 
+	def stop_usage_animation(self):
+		job = getattr(self, "usage_job", None)
+		if job is not None:
+			self.root.after_cancel(job)
+			self.usage_job = None
+
+	def draw_usage(self, now):
+		self.usage.advance(now)
+		if self.collapsed or self.usage.snapshot.state not in ("available", "stale") or self.usage.shown is None:
+			self.usage_row.pack_forget()
+			self.stop_usage_animation()
+			return
+		if not self.usage_row.winfo_manager():
+			self.usage_row.pack(fill="x", padx=14, pady=(0, 5), before=self.body)
+		text = self.usage.label()
+		if self.usage_note:
+			text += " - " + self.usage_note
+		if text != self.usage_text:
+			self.usage_text = text
+			self.usage_label.config(text=text, fg=BLUE if self.usage.snapshot.state == "available" else MUTED)
+		x, y, strength = self.usage.jitter(now)
+		points = (14, 2, 5, 14, 12, 14, 9, 24, 21, 11, 14, 11)
+		self.usage_bolt.coords(self.usage_bolt_item, *(value + (x if index % 2 == 0 else y) for index, value in enumerate(points)))
+		colour = BLUE if self.usage.snapshot.state == "available" else MUTED
+		self.usage_bolt.itemconfig(self.usage_bolt_item, fill=FG if strength > 0 else colour)
+
+	def animate_usage(self):
+		self.usage_job = None
+		if self.closing or self.collapsed:
+			return
+		self.draw_usage(time.monotonic())
+		if self.usage.started is not None:
+			self.usage_job = self.root.after(40, self.animate_usage)
+
+	def update_usage(self):
+		if self.closing:
+			return
+		now = time.monotonic()
+		if now >= self.usage_next_poll:
+			self.usage_next_poll = now + 0.5
+			snapshot = self.usage_reader.snapshot()
+			self.usage.accept(snapshot, now, self.usage_animations and not self.collapsed)
+		self.draw_usage(now)
+		if self.usage.started is not None and self.usage_job is None and not self.collapsed:
+			self.usage_job = self.root.after(40, self.animate_usage)
+
 	def tick_body(self):
+		self.update_usage()
 		status = read_json(os.path.join(self.folder, "status.json"))
 		users = [{"role": "user", "utc": row.get("utc", ""), "text": row.get("text", "")} for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl"))]
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]

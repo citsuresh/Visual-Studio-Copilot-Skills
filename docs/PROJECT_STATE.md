@@ -4,10 +4,13 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-23: Live-chat v4 sources now include the approved same-turn conversation rules and owned shutdown/speech guards. Stop's Data/data collision is fixed; closing blocks new speech and reconciles session records without killing unverified PIDs.
-- Ten shutdown tests, five setup tests and cancellation checks pass with disposable fixtures and no audio. Fresh-chat continuity, real audibility and manual close behavior remain for user feedback; installed skills are unchanged.
-- Remaining enhancement items: pickup ordering, UI cursor instructions, always-on-top, user-speech idle timeout, copying, and dynamic microphone/speaker mute menu items. Research the requested live usage meter only after verification/commit; no usage display is implemented.
-- Preserve pre-existing routine-checker/docs changes and keep generated copilot-instructions out of this commit. No installation or push is approved.
+2026-12-24: User approved investigating UIA events and drafting dimmed last-good usage retention.
+- Extended existing Watch-UiaSessionCost with optional Events mode; native C# callbacks log only numeric Name values and Text/structure event kinds, with owned-handler removal in finally. Default polling behavior is preserved. Its focused offline test passes.
+- Live read-only probe of the pinned VS: subscription succeeded, numeric element has no Text pattern, value stayed 25.8 for 30 seconds, zero changes/events. This is inconclusive for Name-event reliability; polling remains unchanged. No live chat was started.
+- Applied the approved eight-file unified patch; all applied files matched reviewed draft SHA256 hashes exactly. Source now retains the last verified value/timestamp on temporary timeout/helper/UIA failures, dims it with last-seen age and clears it on missing/ambiguous/hidden controls or changed owner/scope. Manual stale-display verification remains pending.
+- Applied-source verification: 26 reader tests, 28 usage tests, 31 selection assertions and the event filtering test pass. Full pre-commit runner: 21 suites pass, 0 FAIL and 2 existing WARN. Reader tests still emit existing unclosed-stream ResourceWarnings. Regenerated index is UpToDate; related changes remain together in v6. Temporary draft/review files cleaned up after application.
+- User approved committing/pushing only live-chat usage work and related documentation, including the existing shutdown commit. Fetched origin/main before committing: local main ahead one, behind zero. Unrelated checker/roadmap/instruction changes and unused bridge sources remain uncommitted. Installed copies remain unchanged; no installation or live-chat restart approved.
+- December 23 follow-up already applied the v6 persistent helper, blue centered Current usage label and animation; the user reported it looked fine. Earlier snapshots below predate those updates.
 
 2026-12-21: Approved UI-interaction/Bootstrap map lifecycle wiring applied; verified Help/About pilot retained; locator optimization remains abandoned.
 - Added `ui-map/scripts/ui_map.py`: Python 3.10+ standard-library CLI with per-user SQLite storage, context-guarded weighted route planning, measured transition outcomes and per-app JSON export/import. Imported edges carry no outcome history and remain candidates until verified locally.

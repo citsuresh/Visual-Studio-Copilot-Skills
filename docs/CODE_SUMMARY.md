@@ -86,7 +86,7 @@ application: explicit one-shot prototype handoffs, dual-version content and live
 Automatic delivery and authoritative Speaker state require the unavailable production bridge.
 No runtime helper or application binary is bundled; the existing installer/index discover v1.
 
-`live-chat` v4 is an optional local spoken conversation: the Python listener streams the microphone
+`live-chat` v6 is an optional local spoken conversation: the Python listener streams the microphone
 to the existing Nemotron worker, the Tk pill shows cards, and `Speak-InPill.ps1` speaks with word
 highlight and barge-in. Transcripts/settings live under the working repo's `.live-chat\<chat id>\`;
 only an active pointer is machine-wide. `LiveChatSession.ps1` shares speech/lifecycle guards and
@@ -98,6 +98,19 @@ runtime continuity or wake an idle agent; fresh-chat feedback remains pending.
 
 | Skill | Purpose |
 |---|---|
+`live_chat_uia.py` uses one cached, owned `Read-UiaResponseUsage.ps1` helper off Tk's thread,
+scoped to the explicitly pinned VS process and visible Usage Meter panel. It mirrors the bare
+current response number, not Session cost, and verifies the latest chart response entry.
+Missing/ambiguous/hidden controls or changed scope/owner clear the row. Temporary failures
+retain the last verified value/timestamp, visibly dimmed with its age; unchanged successful
+reads stay fresh. A new response resets animation. The bounded helper is protected by an
+anonymous kill-on-close job. The existing Watch-UiaSessionCost diagnostic has opt-in numeric
+Name/Text/structure event observation; live change-event delivery remains unverified.
+`live_chat_usage.py` provides shared numeric validation/animation; its prior baseline helpers and `bridge/` are not
+used by this prototype. UIA follows the displayed VS chat and cannot independently verify its GUID.
+Usage Meter is optional; no new extension or installation is required. Numeric selection,
+reader ownership/freshness/cleanup and GUI isolation are tested separately from manual window,
+source-matching and updating verification.
 | `project-memory-management` | Deprecated predecessor; use `project-memory-management-graph` in docs-only mode instead. |
 | `project-memory-management-graph` | Begin Session, Bootstrap, End Session and Initialize; supports docs-only repos or registered per-solution Roslyn graphs through GraphTools. Includes user-curated feature-checklist guidance and regression-audit protocols. Ships `scripts/Speak-Text.ps1`, now only a forwarder to the `read-aloud` skill's copy so the path written by Bootstrap v25 and v26 keeps working; Step 7c (v28) writes a short pointer delegating ready-handoff timing to `read-aloud`, with enabled push preceding enabled TTS. |
 | `agent-orchestrator` | Supervise a Copilot agent in another Visual Studio window; composes UI interaction and debugger skills. Reuses exact-binary capability checks and bounded raw probes; generic UIA selection never replaces card submit/echo verification. The bundled script set is the same (v32 adds an opt-in `-Trace` for per-stage timings to `Send-CopilotPrompt` and cheaper own-host, banner and draft checks that keep every guard; v33 makes it refuse at once with `InputOffScreen` when the chat input is outside the visible screen; v34 makes it and `Select-ChoicePromptOption` wait for a quiet keyboard and mouse, stop if the person starts typing, and hand their window and focus back; v35 trims about 2.7 s per send and names the other-virtual-desktop case): `Send-CopilotPrompt`, `Watch-CopilotChatV2` (default: light poll), `Watch-CopilotChatV1` (full tree/details), `Get-CopilotChatTranscript`, `Select-ChoicePromptOption` and `Compare-RepoSnapshot`; learned scripts are indexed in `scripts/SCRIPTS.md`. |

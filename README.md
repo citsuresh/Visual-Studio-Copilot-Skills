@@ -32,20 +32,31 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 | `install-skills/` | Lets Copilot install| `install-skills/` | Lets Copilot install or update all the skills in this repo for you ("install skills from `<repo url>`", "check the repo and update all the skills"): `Install-Skills.ps1 -Check -Remote`, then `-Remote -Force` (and `-Prune` only after asking you). Installed by `Install-Skills.ps1` like the others. |
 | `push-notifications/` | Optional Pushbullet alerts: "start push notifications" / "enable push notifications" turn on current-chat Completed/Question/Blocker alerts; "stop push notifications" / "disable push notifications" turn them off. Stable titles support MacroDroid; bodies contain only an approved repository name and fixed generic text. Missing credentials leave pushes off with setup guidance and require a fresh enable/start command afterward. |
 | `vs-copilot-chat-voice/` | Companion policy for [VS Copilot Chat Voice](https://github.com/citsuresh/VsCopilotChatVoice): explicit one-shot prototype reading with prepared Concise/Detailed content and verified VS ownership. Automatic reply/progress delivery requires an unavailable production bridge and authoritative Speaker state. Skill installation does not activate speech or install the application. |
-| `live-chat/` | Optional spoken two-way conversation for the current chat: "start live chat" starts a local microphone transcriber (the Nemotron model of VS Copilot Chat Voice) and a floating chat window that shows the person's speech and the agent's replies as cards; replies are spoken with the spoken word highlighted, the agent stops speaking when the person speaks (barge-in), and the close button stops everything. Ships `scripts/live_transcribe.py`, `scripts/live_chat_pill.py`, `scripts/Speak-InPill.ps1`, `scripts/Start-LiveChat.ps1`, `scripts/Talk.cs` and `scripts/ProcessMute.cs`; conversation files go to `%USERPROFILE%\.copilot\live-chat\`. Needs Python with `sounddevice` and the VS Copilot Chat Voice toolkit. A spoken instruction is never approval for risky actions. |
+| `live-chat/` | Optional local spoken conversation with transcript cards, speech, word highlight, barge-in and owned shutdown. Conversation files stay under the working repo's `.live-chat\<chat id>\`; only the active pointer is machine-wide. Optional public UIA monitoring mirrors the current response number beside an existing Usage Meter thunderbolt, hides unavailable readings, and needs no new VSIX or installation. Audio needs Python, tkinter, `sounddevice` and the existing local Nemotron worker/model. A spoken instruction is never approval for risky actions. |
 | `Install-Skills.ps1` | Copies all skills into your personal Copilot skills folder. Auto-discovers any skill folder in this repo (containing a `SKILL.md`), so new skills added later need no script changes. Also records this clone's path in `%USERPROFILE%\.copilot\skills-source.json` and clones, updates and builds the companion toolkits under `%USERPROFILE%\.copilot\toolkits\` (see "Toolkits" below). |
 | `skills-index.json` | Generated, about 2 KB: each skill's current `version` and a one-line `whatsNew` (taken from its changelog). The skills' first-use update check reads this instead of the whole `SKILL.md` (up to 113 KB). Never edit it by hand. `install-skills` has no version and is not listed. |
 | `scripts/Update-SkillsIndex.ps1` | Regenerates `skills-index.json` from the `SKILL.md` files (no AI, no commit message). `-Check` only compares and exits 1 if the index is out of date; `-Stage` also runs `git add`. `Install-Skills.ps1 -Check` prints the result as an `INDEX:` line. |
 | `.githooks/` | `pre-commit` regenerates and stages `skills-index.json` whenever a `SKILL.md` is committed. `pre-push` warns (never blocks) if a `SKILL.md` in the pushed commits changed but its `CURRENT_SKILL_VERSION` did not, judged over the whole push so several commits before the final bump are fine. Enable once per clone: `git config core.hooksPath .githooks`. |
 | `tests/` | Manual test cases for `Install-Skills.ps1`. Test cases for the other scripts sit next to them, in each skill's `scripts/tests/` folder. |
 
-Live-chat v4 requires spoken results followed by another wait in the same agent turn, not a
-final main-chat answer while active. Closing blocks new cards and speech, stops only processes
-with matching recorded creation identities, and reconciles session markers. Failed cleanup stays
-visible in the pill. Microphone capture does not establish agent availability, and instructions
-cannot guarantee that the host keeps an agent turn alive; fresh-chat feedback remains pending.
-The 10 shutdown tests use disposable processes and simulated speech, never microphone or audio.
-No installed skills are updated by these source changes.
+Live-chat v6 optionally mirrors **Current usage** beneath the title bar: the number
+beside an existing Usage Meter thunderbolt, not its overall Session cost. This is public UIA
+monitoring with no new VSIX, tray, history or account-service integration. Missing, hidden,
+ambiguous controls or lost ownership hide the row; temporary probe failures retain a dimmed
+last value with its age. Fresh unchanged readings stay visible indefinitely. Audio and
+conversation remain usable without Meter. A cached owned helper reads off Tk's thread;
+new response identities reset animation, and confirmed increases respect Windows preferences.
+Closing stops only the owned probe.
+The number follows the displayed chat in the pinned VS; UIA does not independently verify its
+chat GUID. It is not a live-period or per-spoken-card charge. The prior bridge prototype is not
+used. Manual numeric matching, updates, disappearance/recovery and window behavior remain tests
+to perform after source application; no installation or automatic VS restart is needed.
+
+The v4 same-turn conversation loop and owned shutdown safeguards remain: speak results, then
+wait again; closing blocks new speech and reconciles ownership. Instructions cannot force the
+host to retain an agent turn, and microphone capture is not agent availability. Offline setup,
+shutdown, cancellation and usage tests use disposable fixtures, never live microphone or audio.
+No installed skills or VS extensions are updated by these source changes.
 
 Each of the two project-memory skills has three workflows: **Bootstrap** (start of session /
 first-time setup), **End Session** (cheap end-of-session snapshot), and **Initialize** (one-time

@@ -7,7 +7,8 @@ param(
 	[switch]$CheckOnly,            # validate setup without starting processes or writing files
 	[string]$Worker = '',
 	[string]$Model = '',
-	[ValidateRange(1, 600)][int]$StartupTimeoutSeconds = 200
+	[ValidateRange(1, 600)][int]$StartupTimeoutSeconds = 200,
+	[ValidateRange(0, 2147483647)][int]$VsProcessId = 0  # explicitly pin the VS instance for optional live usage
 )
 $ErrorActionPreference = 'Stop'
 # Starts the live microphone listener and the floating chat pill (each only if it is not already running).
@@ -17,6 +18,7 @@ $d = $PSScriptRoot  # the scripts; conversation files and settings live in the d
 if (-not $Owner) { $Owner = (& git rev-parse --show-toplevel 2>$null); if (-not $Owner) { $Owner = (Get-Location).Path } }
 $Owner = [IO.Path]::GetFullPath("$Owner".Trim())
 $Chat = "$Chat".Trim()
+$usageChatExplicit = -not [string]::IsNullOrWhiteSpace($Chat)
 if (-not $Chat) {  # the start command itself was just logged in the event log of its own chat, so that log is the newest
 	$logs = Join-Path $env:LOCALAPPDATA 'Microsoft\VisualStudio\CopilotCli\session-state'
 	$newest = @(Get-ChildItem $logs -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-Item (Join-Path $_.FullName 'events.jsonl') -ErrorAction SilentlyContinue } | Sort-Object LastWriteTimeUtc -Descending) | Select-Object -First 1
@@ -38,6 +40,24 @@ if (((Test-Running 'Global\LiveChatListener') -or (Test-Running 'Global\LiveChat
 }
 function Set-StartupStatus([string]$State, [string]$Detail) {
 	[IO.File]::WriteAllText((Join-Path $data 'status.json'), (@{ state = $State; detail = $Detail; pid = $PID; updatedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
+}
+function Get-UsageOwner([int]$HostProcessId) {
+	$process = [Diagnostics.Process]::GetProcessById($HostProcessId)
+	try {
+		$null = $process.Handle
+		if ($process.HasExited -or $process.ProcessName -ne 'devenv' -or $process.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) {
+			throw [ArgumentException]::new('The usage owner must be a running devenv in this Windows session.')
+		}
+		return @{ vsProcessId = $process.Id; vsCreatedFileTime = $process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(); windowsSessionId = $process.SessionId }
+	} finally { $process.Dispose() }
+}
+function Write-UsageConfig($Config) {
+	$path = Join-Path $data 'usage-config.json'
+	$temporary = $path + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+	try {
+		[IO.File]::WriteAllText($temporary, ($Config | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+		if (Test-Path -LiteralPath $path) { [IO.File]::Replace($temporary, $path, [NullString]::Value) } else { [IO.File]::Move($temporary, $path) }
+	} finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
 }
 function Test-SpeechOutput {
 	$command = @'
@@ -63,10 +83,34 @@ if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) { Write-Output "LIVE 
 & $python -c 'import tkinter'
 if ($LASTEXITCODE -ne 0) { Write-Output 'LIVE CHAT SETUP NEEDED: Install the tkinter component for this Python installation.'; exit 5 }
 $listenerAlive = Test-Running 'Global\LiveChatListener'
+$usage = @{ schema = 1; scopeId = [Guid]::NewGuid().ToString('D'); chat = $Chat; vsProcessId = 0; vsCreatedFileTime = ''; windowsSessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId; baselineState = 'unavailable'; baselineDetail = 'Start with -VsProcessId for the intended Visual Studio instance.' }
+if ($listenerAlive -and $VsProcessId -gt 0 -and [int]$active.vsProcessId -ne $VsProcessId) {
+	Write-Output 'USAGE OWNER CHANGE REFUSED: stop this conversation before pinning a different Visual Studio instance. No files or processes were changed.'
+	exit 3
+}
+$usageChatGuid = [Guid]::Empty
+if ($VsProcessId -gt 0 -and (-not $usageChatExplicit -or -not [Guid]::TryParseExact($Chat, 'D', [ref]$usageChatGuid))) {
+	$usage.baselineDetail = 'Live usage requires -Chat with the exact main-chat GUID; newest-log discovery is not ownership proof.'
+} elseif ($VsProcessId -gt 0) {
+	try {
+		$usageOwner = Get-UsageOwner $VsProcessId
+		if ($listenerAlive -and [string]$active.vsCreatedFileTime -ne $usageOwner.vsCreatedFileTime) {
+			Write-Output 'USAGE OWNER CHANGE REFUSED: the recorded VS process ended or its PID was reused. Stop and start explicitly.'
+			exit 3
+		}
+		foreach ($key in $usageOwner.Keys) { $usage[$key] = $usageOwner[$key] }
+		$usage.baselineState = 'disabled'
+		$usage.baselineDetail = 'Optional current response usage through the displayed Usage Meter UIA control; no starting baseline is used.'
+	} catch [ArgumentException] { $usage.baselineDetail = $_.Exception.Message }
+	catch [ComponentModel.Win32Exception] { $usage.baselineDetail = $_.Exception.Message }
+	catch [InvalidOperationException] { $usage.baselineDetail = $_.Exception.Message }
+}
+if ((-not $listenerAlive -or $VsProcessId -gt 0) -and $usage.baselineState -eq 'unavailable') { Write-Output "USAGE OPTIONAL: $($usage.baselineDetail) The row stays hidden; audio setup continues and nothing is installed." }
 if (-not $CheckOnly) {
 	New-Item -ItemType Directory $data, $shared -Force | Out-Null
-	[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json))
 	if (-not $listenerAlive) {
+		Write-UsageConfig $usage
+		[IO.File]::WriteAllText($pointerFile, (@{ owner = $Owner; chat = $Chat; dataFolder = $data; startedUtc = [DateTime]::UtcNow.ToString('o'); usageSchema = 1; usageScopeId = $usage.scopeId; vsProcessId = $usage.vsProcessId; vsCreatedFileTime = $usage.vsCreatedFileTime; windowsSessionId = $usage.windowsSessionId } | ConvertTo-Json))
 		foreach ($name in @('closed.flag','stop.flag')) { $path = Join-Path $data $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
 		Set-StartupStatus 'checking' 'Checking Python packages, the existing speech model and worker, microphone and speech output.'
 	}
@@ -154,7 +198,14 @@ if (-not $listenerAlive) {
 		exit 5
 	}
 	$stamp = [DateTime]::UtcNow
-	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner; chat = $Chat }
+	if ((Test-Path -LiteralPath (Join-Path $data 'closed.flag')) -or (Test-Path -LiteralPath (Join-Path $data 'stop.flag')) -or -not (Test-Running 'Global\LiveChatPill')) {
+		Stop-LiveChatOwnedProcess -Folder $data -Role 'worker'
+		$listener.Refresh()
+		if (-not $listener.HasExited) { $listener.Kill() }
+		Write-Output 'LIVE CHAT SETUP CANCELLED: the conversation window closed before startup completed.'
+		exit 5
+	}
+	$session = [pscustomobject]@{ event = 'started'; id = 'lc-' + $stamp.ToString('yyyyMMdd-HHmmss'); utc = $stamp.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); owner = $Owner; chat = $Chat; usageScopeId = $usage.scopeId }
 	[IO.File]::AppendAllText($sessionsFile, ($session | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
 	Write-Output "LIVE CHAT STARTED id=$($session.id) utc=$($session.utc) repo=$Owner chat=$Chat"
 } else { Write-Output 'Listener already running.' }
