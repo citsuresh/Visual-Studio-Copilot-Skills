@@ -12,6 +12,18 @@ Phone supervision of agents on several machines (planned 2026-12-12; the chosen 
 - Staged test: one machine and a phone status request (also while the agent works), a question and answer, two machines, overnight.
 - Optional local message encryption (per-user data protection) in agent-mailbox, with a protocol version bump.
 
+### Skill instruction audit and controlled compaction (planned 2026-12-24)
+
+Goal: clearer, consistent instructions with unchanged safeguards, not an arbitrary line-count reduction.
+This is planned work only; adding this item does not authorize an audit, skill edits or installation.
+
+- [ ] **Phase 1 - Read-only inventory:** measure skill sizes and identify redundant, stale or conflicting instructions with file/line evidence. Distinguish historical changelog text from active workflow rules and intentional safety repetition. Present a prioritized report in chat; make no edits during this phase.
+- [ ] **Phase 2 - Agree scope and invariants:** propose one skill at a time, starting with `project-memory-management-graph`, then `agent-orchestrator`, subject to inventory findings. Record required behavior: setup approvals, ownership/PID-reuse checks, privacy/credential exclusion, explicit errors/fallbacks, cursor/focus restoration and reliable shutdown. Obtain approval for each cleanup batch; do not bundle unrelated behavior changes.
+- [ ] **Phase 3 - Prepare temporary drafts:** keep entry points, common workflows and critical guards clear in `SKILL.md`. Move older changelog entries to `references/changelog.md` without deleting history; move lengthy examples/rare troubleshooting only when callers can discover them on demand. Update every affected reader, version check and generated-template reference; reuse existing helpers/reference conventions rather than introduce a new mandatory base skill.
+- [ ] **Phase 4 - Review before applying:** show a unified diff and explain every removal, relocation and resolved conflict. Keep one authoritative rule only where dependent workflows can reliably reach it; do not replace essential standalone safety checks with assumptions about automatic reference loading. Require explicit approval before changing real skill files.
+- [ ] **Phase 5 - Validate each approved batch:** run relevant offline suites and reference/link/index checks; run the full offline suite before a skill-change commit. After separately approved installation, smoke-test affected workflows in a fresh chat, including missing prerequisites, declined setup, errors and ownership/shutdown paths where applicable. Live UI actions require their own approval. Report verified results separately from untested behavior and runtime limitations.
+- [ ] **Phase 6 - Version and release incrementally:** use one version bump per coherent approved batch, preserve changelog history, regenerate `skills-index.json` and update directly related docs. Review and commit each batch separately; installation and push remain separate approvals. Do not reorganize all skills at once.
+- [ ] **Acceptance:** compare before/after size and clarity; confirm no new contradictions, stale active paths, missing guards or changed intended workflow. Required tests/checks must pass. Prefer a smaller safe cleanup over a large rewrite whose behavior cannot be verified.
 
 ## Backlog
 

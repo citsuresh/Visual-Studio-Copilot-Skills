@@ -4,7 +4,8 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-24: Reviewed and applied the approved portability changes: install-skills v1, a bundled source resolver, graph-skill v31, new-machine README instructions and matching docs/index/tests. Commit is approved; installation and push are not. Installed skills remain unchanged.
+2026-12-24: Portability changes are committed locally as 6effba0: install-skills v1, a bundled source resolver, graph-skill v31, new-machine README instructions and matching docs/index/tests. Installation and push are not approved; installed skills remain unchanged.
+- Added the requested near-term skill audit/controlled-compaction plan to ROADMAP: read-only inventory, approved one-skill batches, preserved safety invariants, temporary-copy diff review, focused/full validation and separately approved release actions. No audit, compaction or installation has been performed.
 - New source defaults to `%USERPROFILE%\.copilot\toolkits\Visual-Studio-Copilot-Skills`; valid recorded developer clones/forks are reused, never silently moved. Missing/stale discovery is read-only, conflicts are explicit, and `-Clone` requires prior setup permission.
 - Missing components include expected locations, unavailable functionality, explained setup actions and a permission question. Declines get manual commands/fallbacks. The existing installer still owns all toolkit clone/update/build and skill-copy work; readiness is verified before resuming a dependent task.
 - Graph Bootstrap verifies the current user's wrapper but writes portable profile expressions. Existing project snapshots need Bootstrap again. The separate portable-only current-repo instruction correction is not applied/committed: the standing exclusion for generated instructions remains in force, and pre-existing edits/v30 marker are preserved. No Bootstrap was run.
