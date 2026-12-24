@@ -5,24 +5,76 @@ description: 'Install or update the Copilot skills in the Visual-Studio-Copilot-
 
 # Install or update skills from the repo
 
+## Skill Version
+
+**CURRENT_SKILL_VERSION = 1**
+
+Changelog:
+
+- v1 - Defaults new skills checkouts to the per-user toolkit folder. Reuses valid recorded checkouts and gives actionable setup guidance, with permission before cloning, updating, building or installing.
+
 All commands are PowerShell. Never write outside the repo clone, `%USERPROFILE%\.copilot\skills\`,
 `%USERPROFILE%\.copilot\toolkits\` and `%USERPROFILE%\.copilot\skills-source.json`. Never commit or push.
 
+## Setup permission and recovery
+
+Never leave the person with only "missing", "not installed" or "update required". Name the affected
+component, its expected per-user location, and what cannot work until it is ready. Explain the
+proposed actions (source/toolkit clone or fast-forward, toolkit build, skill copy), Git/.NET
+requirements and whether a new chat/VS restart might be needed. Ask: **"Install/update these
+components now?"** before any clone, pull, build or installed-skill change. One explicit yes covers
+only the stated setup scope; pruning or unrelated components require separate permission.
+
+If declined, show runnable PowerShell commands for the selected URL and verified destination,
+explain the unavailable functionality, and offer the documented source-only/read-only fallback
+where one exists. Do not retry or install anyway. A check-only request stays read-only unless the
+person subsequently approves setup. After approved setup, verify its statuses and resume the
+original task only when its dependencies are ready; never announce success for a partial failure.
+
+On a clean first setup where the default destination was checked and does not exist, the manual
+commands are:
+
+```powershell
+$source = Join-Path $env:USERPROFILE '.copilot\toolkits\Visual-Studio-Copilot-Skills'
+git clone 'https://github.com/citsuresh/Visual-Studio-Copilot-Skills.git' $source
+if ($LASTEXITCODE -ne 0) { throw 'Skills clone failed; installation was not attempted.' }
+& (Join-Path $source 'Install-Skills.ps1') -Remote -Force
+```
+
+For an existing verified checkout, give only its installer command, not another clone command.
+Use the supplied URL/destination when customized; never run the clean-first-setup example over a
+conflicting folder. If this skill/helper is not installed yet, the same guarded first-setup path
+can bootstrap it after approval; lack of a helper must not become a circular setup dead end.
+
 ## 1. Locate or clone the repo
 
-- The clone folder is recorded by `Install-Skills.ps1` in `%USERPROFILE%\.copilot\skills-source.json`
-  (`skillsRepo`); read it first:
-  `(Get-Content "$env:USERPROFILE\.copilot\skills-source.json" -Raw | ConvertFrom-Json).skillsRepo`.
-- URL given: if `skillsRepo` exists and `git -C <folder> remote get-url origin` matches the URL, use it.
-  Otherwise ask the user where to clone (suggest `C:\MyFiles\Git\<repo name>` if they have no
-  preference). If the chosen folder already exists, check that its origin matches the URL; if it does
-  not match, stop and ask. The companion toolkits no longer live next to the clone: the installer puts
-  them under `%USERPROFILE%\.copilot\toolkits\`.
-- No URL given (update request): use `skillsRepo`; if the file or folder is missing, ask for the URL.
-- Not cloned yet: `git clone <url> <folder>`.
-- Already cloned: do not pull by hand. `Install-Skills.ps1 -Remote` (steps 2 and 3) fetches from GitHub,
-  reports what is new, and pulls fast-forward only, never when tracked files have uncommitted changes.
-- If `<folder>\Install-Skills.ps1` does not exist, stop and say this repo is not a skills repo.
+- Run this skill's `scripts\Resolve-SkillsSource.ps1` first (without `-Clone`, it is read-only).
+  It returns `State`, `SourcePath`, `RecordState`, `Created` and `Detail`. Confirm the helper exists;
+  if the updated helper is missing, report that the skill needs updating instead of inventing a path.
+- With no supplied URL or location, prefer a valid checkout recorded in the current user's local
+  `%USERPROFILE%\.copilot\skills-source.json`; preserve its origin, including an existing fork.
+  Otherwise default to `https://github.com/citsuresh/Visual-Studio-Copilot-Skills.git`, checked out at
+  `$env:USERPROFILE\.copilot\toolkits\Visual-Studio-Copilot-Skills`. Do not ask for a destination
+  merely because no checkout is recorded. Never copy another machine's source record.
+- Pass a supplied repository URL as `-RepoUrl`, or an explicitly chosen absolute destination as
+  `-ClonePath`. Existing checkouts must be Git roots with an installer; supplied URLs must match
+  their origin. The default destination must match the official source when no valid record exists.
+  A different origin, non-repository folder or malformed record is a conflict: report it and ask,
+  never overwrite, delete, relocate, stash or reset the person's files to make it work.
+- A missing recorded directory is reported as `RecordState = Stale` and selects the default path.
+  Explain that the old location is unavailable. If `State = NotCloned`, give the setup explanation
+  above and ask permission; only after approval rerun the helper with `-Clone` and the same supplied
+  options. The default location and official URL need no additional choice; a custom destination
+  is used only when explicitly chosen. Ordinary Git clone uses the remote's default branch.
+  Clone failure stops setup with a clear error and next action; never attempt installation then.
+- A check-only request never passes `-Clone`: report `NotCloned`, its proposed destination and the
+  applicable manual commands, offer installation, and stop unless setup is subsequently approved.
+  Do not create folders, a source record or a checkout just to check.
+- Set `<folder>` to the returned `SourcePath`. For an existing checkout, do not pull by hand:
+  `Install-Skills.ps1 -Remote` (steps 2 and 3) fetches and fast-forwards safely. Do not move a valid
+  developer checkout into the default folder; the installer records its actual path locally.
+- Companion tools remain under `%USERPROFILE%\.copilot\toolkits\<toolkit>`; installed skills stay
+  under `%USERPROFILE%\.copilot\skills\`. Cloning source alone does not install or enable a skill.
 
 ## 2. Check first (read-only)
 
@@ -42,11 +94,12 @@ in the repo, and every toolkit that is not `UpToDate`.
 
 ## 3. Install or update
 
-Run `<folder>\Install-Skills.ps1 -Remote -Force`. Asking to install or update is the confirmation for
-the pull, the copy, and the toolkit clone, fast-forward and build (a first install builds three toolkits
-and takes about a minute; it needs git and a .NET SDK 8 or later). A toolkit with uncommitted changes,
-local commits or no git history is left alone and reported. If the pull changed `Install-Skills.ps1`
-itself, the script runs the new copy. `-SkipToolkits` leaves the toolkits out.
+Summarise the check and ask the setup-permission question before running
+`<folder>\Install-Skills.ps1 -Remote -Force`, unless an earlier explicit yes already covered this
+same installation scope. A first install builds three toolkits and takes about a minute; it needs
+Git and a .NET SDK 8 or later. A toolkit with uncommitted changes, local commits or no git history
+is left alone and reported. If the pull changed `Install-Skills.ps1` itself, the script runs the
+new copy. `-SkipToolkits` leaves the toolkits out; explain which capabilities stay unavailable.
 
 - If the check listed installed files that are no longer in the repo, ask the user once whether to
   remove them. Only if they agree, run `<folder>\Install-Skills.ps1 -Force -Prune`. Never add

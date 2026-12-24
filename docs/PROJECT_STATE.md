@@ -4,7 +4,14 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-24: Live-chat v6 is committed and pushed as f52655e, together with shutdown commit 56709b5. Preparing the separately approved validation/documentation commit; installed skills remain unchanged.
+2026-12-24: Reviewed and applied the approved portability changes: install-skills v1, a bundled source resolver, graph-skill v31, new-machine README instructions and matching docs/index/tests. Commit is approved; installation and push are not. Installed skills remain unchanged.
+- New source defaults to `%USERPROFILE%\.copilot\toolkits\Visual-Studio-Copilot-Skills`; valid recorded developer clones/forks are reused, never silently moved. Missing/stale discovery is read-only, conflicts are explicit, and `-Clone` requires prior setup permission.
+- Missing components include expected locations, unavailable functionality, explained setup actions and a permission question. Declines get manual commands/fallbacks. The existing installer still owns all toolkit clone/update/build and skill-copy work; readiness is verified before resuming a dependent task.
+- Graph Bootstrap verifies the current user's wrapper but writes portable profile expressions. Existing project snapshots need Bootstrap again. The separate portable-only current-repo instruction correction is not applied/committed: the standing exclusion for generated instructions remains in force, and pre-existing edits/v30 marker are preserved. No Bootstrap was run.
+- Verification: 29 focused portability assertions pass with the documented default invocation; full offline pre-commit runner passes all 22 suites, 0 FAIL and 2 existing WARN. Index, parser, links, script rows and personal-data checks pass. No GitHub cloning, live UI actions, real toolkit build or fresh-chat setup validation occurred; installation and push need separate permission.
+- Remote fetch failed because github.com:443 could not be reached, so the latest remote state is unverified. Local commits 8990b20 (validation/docs) and f7fc360 (roadmap) are not pushed; this approved portability commit is local only. The prototype stays in its two local stashes; generated instructions remain excluded unless the user explicitly approves a narrow portability exception.
+
+Live-chat v6 is committed and pushed as f52655e, together with shutdown commit 56709b5.
 - Extended existing Watch-UiaSessionCost with optional Events mode; native C# callbacks log only numeric Name values and Text/structure event kinds, with owned-handler removal in finally. Default polling behavior is preserved. Its focused offline test passes.
 - Live read-only probe of the pinned VS: subscription succeeded, numeric element has no Text pattern, value stayed 25.8 for 30 seconds, zero changes/events. This is inconclusive for Name-event reliability; polling remains unchanged. No live chat was started.
 - Applied the approved eight-file unified patch; all applied files matched reviewed draft SHA256 hashes exactly. Source now retains the last verified value/timestamp on temporary timeout/helper/UIA failures, dims it with last-seen age and clears it on missing/ambiguous/hidden controls or changed owner/scope. Manual stale-display verification remains pending.
@@ -32,11 +39,12 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Recently changed
 
+- 2026-12-24: applied reviewed install-skills/graph-skill portability changes, a bundled source resolver and offline fixture suite, version/index updates and the prominent README first-setup workflow. Generated project instructions, installed copies and toolkit checkouts are unchanged.
 - 2026-12-24: reviewed validation tooling and matching docs for a separate commit. Restored the skill-table placement in CODE_SUMMARY, removed claims that the stashed bridge is shipped, and refreshed this state. Routine skips and full-mode precedence/failure propagation have focused regression fixtures.
 - 2026-12-21: applied and installed the approved UI-interaction v32 and graph-skill v30 drafts, verified installed hashes/UpToDate, and completed docs-only Bootstrap v30 with exact reminder and guideline checks. Updated related docs/index. Fixed live-test exclusion and approved Command-mode routing in the full offline runner; three new fixture regressions and all 19 suites passed. Kept regression tests; removed only temporary proposal artifacts.
 - 2026-12-21: added and live-tested Test-UiMapNavigation (Learn and separate-process Reuse), corrected the observed About dialog title, and documented the saved route in the scripts index/state/summary. Reran all 8 offline tests. Production UI-map helper and installed skills unchanged.
 - 2026-12-21: removed only the temporary locator review tree; production sender and installed skills unchanged. Updated this state and the design-decision log; UI-map implementation left untouched.
-- Pre-existing uncommitted: `.github/copilot-instructions.md` remains excluded from commits (Bootstrap refreshed its generated section); `docs/ROADMAP.md` remains untouched.
+- Pre-existing uncommitted: `.github/copilot-instructions.md` remains excluded from commits (Bootstrap refreshed its generated section); roadmap is committed locally as f7fc360, not pushed.
 
 ## Open tasks/bugs
 

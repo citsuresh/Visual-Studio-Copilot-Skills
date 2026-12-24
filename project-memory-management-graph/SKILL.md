@@ -25,7 +25,7 @@ itself gains/changes a workflow step (not just when GraphTools or project code c
 previously-set-up project can detect it's running against stale instructions and offer to
 re-sync — without the user having to remember or manually redo anything per project.
 
-- `CURRENT_SKILL_VERSION = 30`. Bump this integer whenever an edit to this SKILL.md file changes
+- `CURRENT_SKILL_VERSION = 31`. Bump this integer whenever an edit to this SKILL.md file changes
   what Initialize, Bootstrap, End Session, or Begin Session actually *do* in a way that a
   project set up under the old version would benefit from or require re-running one of them to
   pick up (e.g.: a new step is added/removed from Bootstrap, Initialize's generated prompt file
@@ -40,6 +40,9 @@ re-sync — without the user having to remember or manually redo anything per pr
   to track this. Never hand-edit this marker; only Bootstrap writes/refreshes it (see Bootstrap
   Step 6, which now also owns writing this marker as the first line of that section).
 - Changelog (append one entry per version bump; never delete prior entries):
+  - v31 - Bootstrap writes portable per-user toolkit references instead of the author's absolute paths.
+    Resolve and verify the wrapper on the current machine before use; preserve literal profile
+    expressions in generated instructions. Rerun Bootstrap to repair existing project snapshots.
   - v30 - Bootstrap adds a conditional UI-map lifecycle reminder to generated project instructions.
     It checks installed-skill availability once, keeps UI-map independent of Roslyn graphs,
     and leaves map queries, navigation and learning outside Bootstrap. Rerun Bootstrap to
@@ -364,8 +367,13 @@ project's docs or `copilot-instructions.md` contain.
 1. Find the repo clone: read `skillsRepo` from `%USERPROFILE%\.copilot\skills-source.json`, which
    `Install-Skills.ps1` writes:
    `(Get-Content "$env:USERPROFILE\.copilot\skills-source.json" -Raw | ConvertFrom-Json).skillsRepo`.
-   Call it `<skills repo>` below. If the file or the folder does not exist on this machine, skip
-   this check (including step 6) and say so in one line; do not guess a location.
+   Call it `<skills repo>` below. If the record is missing/stale, use `install-skills`' read-only
+   source discovery: its defined default is `%USERPROFILE%\.copilot\toolkits\Visual-Studio-Copilot-Skills`,
+   not a path copied from another machine. Reuse a verified existing checkout; if absent, explain
+   that skill/toolkit updates cannot be checked, give the expected path and offer setup with
+   permission before clone/update/build/install. If declined, provide applicable manual commands
+   through that workflow and skip this update check (including step 6), continuing only workflows
+   whose dependencies are available. Do not create a project repository or silently install.
 2. Check GitHub: `git -C "<skills repo>" fetch --quiet origin`. This
    changes no working file. If it fails (offline, no upstream), say once that GitHub could not
    be checked and continue with the clone alone.
@@ -399,11 +407,18 @@ project's docs or `copilot-instructions.md` contain.
      yes, run it and check the exit code. On no, continue only if the wrapper exists
      (`Behind` works with the installed build); otherwise a workflow that needs the graph cannot
      run (Begin Session's file checks still can).
-   - `Diverged`, `NotAClone`, `NoDotnetSdk` or `NoGit`: report the line once and change nothing;
-     continue only if the wrapper exists.
-   - No `TOOLKIT:` line (an older installer): continue only if the wrapper exists, otherwise tell
-     the user.
-   Do not ask again in this session.
+   - `Diverged` or `NotAClone`: report the conflicting toolkit path and explain that automatic
+     setup cannot overwrite it; ask about a safe user-chosen resolution and otherwise change
+     nothing. Continue only if the wrapper exists, or use the explicit normal-search fallback.
+   - `NoDotnetSdk` or `NoGit`: identify the prerequisite and give its official setup page
+     (`https://dotnet.microsoft.com/download` for SDK 8 or later; `https://git-scm.com/download/win`
+     for Git), plus the verified installer command to rerun afterwards. Never claim readiness
+     or install prerequisites without permission; continue only available workflows/fallbacks.
+   - No `TOOLKIT:` line (an older installer): explain the limitation and offer the `install-skills`
+     update workflow with permission; provide manual commands if declined. Continue only if the
+     wrapper exists, otherwise explain and use the documented fallback.
+   Do not ask again in this session after a decline. After approved setup, recheck readiness
+   before resuming the original graph-dependent task.
 
 ### Steps (per-project marker check)
 
@@ -485,9 +500,11 @@ project's docs or `copilot-instructions.md` contain.
 ## GraphTools invocation (applies to Bootstrap and End Session)
 
 - GraphTools is installed on this machine by `Install-Skills.ps1`, which clones and builds it at
-  `%USERPROFILE%\.copilot\toolkits\GraphTools`. In PowerShell commands write the folder as
-  `$env:USERPROFILE\.copilot\toolkits\GraphTools`; when a path is written into a file (Bootstrap
-  Step 6), expand it to an absolute path first.
+  `%USERPROFILE%\.copilot\toolkits\GraphTools`. Resolve this to the current user's absolute path
+  for tool execution, existence checks and navigation links. Generated repository instructions
+  must instead retain the literal `$env:USERPROFILE` expression (or `%USERPROFILE%` in prose),
+  never the author's expanded profile path. Source checkout discovery uses the current machine's
+  local `skills-source.json`; do not copy its absolute path into project instructions.
 - GraphTools must be invoked through its wrapper script, not the raw executables directly:
   - `& "$env:USERPROFILE\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1" -Tool Builder -- <args>`
   - `& "$env:USERPROFILE\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1" -Tool Query -- <args>`
@@ -1019,12 +1036,25 @@ other steps are unaffected.
    (e.g., Near-term / Backlog sections). State explicitly that this file is edited
    deliberately when priorities change, not automatically overwritten each session.
 
-6. Before writing the "Persistent Project Memory" section below, confirm via `Test-Path` (or
-   equivalent) that the GraphTools wrapper script (`tools\Invoke-GraphTools.ps1`) exists at the
-   path given under "GraphTools invocation" above. Use that confirmed wrapper path inline in the
-   template text — do not write the section referencing the tool by name alone, since a future
-   session reading only `copilot-instructions.md` (not this skill file) has no other way to
-   find it.
+6. Before writing the "Persistent Project Memory" section below, resolve and check the wrapper
+   on this machine, but preserve the portable expression when writing the template. Use this
+   PowerShell preparation block; the single-quoted string intentionally prevents profile expansion:
+
+   ```powershell
+   $resolvedWrapper = Join-Path $env:USERPROFILE '.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1'
+   $wrapperAvailable = Test-Path -LiteralPath $resolvedWrapper -PathType Leaf
+   $portableWrapper = '$env:USERPROFILE\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1'
+   $portableInvocation = '& "' + $portableWrapper + '" -Tool Query -- <args>'
+   ```
+
+   If the wrapper is missing, name GraphTools, give its expected per-user path and explain that
+   graph queries are unavailable. Offer the `install-skills` setup workflow: state the clone/build
+   actions and ask permission before any installation/update; if declined, provide that workflow's
+   applicable manual commands and explain the normal-search fallback. Do not report readiness,
+   copy another user's path, or install automatically. Docs-only Bootstrap may continue without
+   GraphTools. With registered graphs, follow the existing explicit missing-tool fallback.
+   Generated instructions must require current-machine wrapper checks and this actionable setup
+   offer, not a bare "missing" message; fall back explicitly rather than use an old machine's path.
 
    Update (or create) the repo-scoped `.github/copilot-instructions.md` to add or refresh a
    "Persistent Project Memory" section stating: this section must be fully regenerated
@@ -1051,8 +1081,13 @@ other steps are unaffected.
    - For tracked solutions, include a registry table of tracked solutions and their slug-named
 	 graph/dependencies files (one row per tracked solution; no rows in docs-only mode), and state
 	 that the registered graphs are queried via the GraphTools wrapper script (located at
-	 `<confirmed absolute wrapper path>`, invoked as `<wrapper> -Tool Query -- <args>`) (never
-	 read wholesale):
+	 `%USERPROFILE%\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1`, invoked as
+	 `& "$env:USERPROFILE\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1" -Tool Query -- <args>`) (never
+	 read wholesale). Resolve/verify it on the current machine before use. If missing, identify
+	 GraphTools and the expected location, explain that graph queries are unavailable, and offer
+	 `install-skills` setup with permission before clone/update/build/install. If declined, give
+	 applicable manual commands and use the documented normal-search fallback. Never use an
+	 absolute path saved by another user:
 
 	 | Solution path relative to repo root | Slug | Graph file | Dependencies file |
 	 | --- | --- | --- | --- |
@@ -1062,8 +1097,9 @@ other steps are unaffected.
 	 class/interface/enum, find a method's definition, find its callers, find its callees, check
 	 how two types relate, or otherwise answer "where is X" / "what uses X" for anything that is
 	 a C# symbol, first check the registry for the registered per-solution graphs, and query them
-	 via the wrapper (located at `<confirmed absolute wrapper path>`) instead of a general search
-	 tool. This applies even to a simple "find this file/class" request, not only explicit
+	 via the wrapper (located at `%USERPROFILE%\.copilot\toolkits\GraphTools\tools\Invoke-GraphTools.ps1`)
+	 instead of a general search tool. Resolve/verify this path on the current machine first.
+	 This applies even to a simple "find this file/class" request, not only explicit
 	 call-graph or architecture questions. This preference applies regardless of how the question
 	 is phrased: conceptual/explanatory framings ("explain X", "walk me through X", "how does X
 	 work", "describe the Y flow") are NOT exempt just because they aren't literally worded as a

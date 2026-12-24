@@ -8,7 +8,7 @@ N and the first sentence of the changelog entry for vN (the "- vN <dash> text" l
 continuation lines). The changelog is read from SKILL.md and, when it exists, from <skill>/references/changelog.md.
 The order of the entries does not matter; the entry is found by number.
 No AI and no commit message is involved: the same SKILL.md files always give the same index.
-Skills with no CURRENT_SKILL_VERSION (for example install-skills) are not indexed.
+Skills with no CURRENT_SKILL_VERSION (for example read-aloud) are not indexed.
 
 .PARAMETER RepoRoot
 Repository root. Default: the parent of this script's folder.

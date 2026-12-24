@@ -15,6 +15,40 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 - **Optional alerts** (`read-aloud`, `push-notifications`): current-chat speech and generic-only
   phone notifications, enabled independently and delivered only when the handoff is ready.
 
+## Start here on a new machine
+
+No installed skill is needed to start: give Copilot the repository URL **and ask it to read this
+README's setup instructions**. A URL alone does not guarantee that an assistant will load or follow
+this workflow. Use this first prompt:
+
+> Read the README at https://github.com/citsuresh/Visual-Studio-Copilot-Skills and follow its
+> new-machine setup instructions. I have no skills or toolkits installed. Use the default
+> per-user locations, explain what needs cloning/building/installing, and ask my permission
+> before changing anything. After approval, verify setup and tell me when to open a new chat.
+
+For Copilot handling that request (even without `install-skills` loaded):
+
+1. Read this README; check Git and .NET SDK 8 or later. If a prerequisite is missing, identify it,
+   give its official setup page ([Git](https://git-scm.com/download/win),
+   [.NET SDK](https://dotnet.microsoft.com/download)) and explain what to rerun afterwards.
+   Do not install prerequisites without permission.
+2. Resolve the current user's profile. Default source is
+   `%USERPROFILE%\.copilot\toolkits\Visual-Studio-Copilot-Skills`, from the URL above. Reuse a
+   verified existing source record/checkout; never copy another machine's record, move a repo
+   or overwrite a conflicting destination. See [Installing](#installing) for the complete layout.
+3. Explain the source clone, skill copy into `%USERPROFILE%\.copilot\skills\`, and the existing
+   installer's clone/update/build of GraphTools, AgentDebugToolkit and VsChatHistoryToolkit under
+   `%USERPROFILE%\.copilot\toolkits\`. Ask **"Install these components now?"** before changing
+   anything. A decline gets applicable manual commands and an explanation of unavailable features.
+4. After approval, clone only if needed. From the verified checkout, run `Install-Skills.ps1 -Check -Remote`
+   and show its results, then `Install-Skills.ps1 -Remote -Force` within the approved setup scope.
+   The installer already knows the toolkit URLs/build scripts; do not duplicate that logic or prune
+   files without separate permission. Stop and give actionable guidance on clone/setup failures.
+5. Run `Install-Skills.ps1 -Check` again. Report its `RESULT:` and every toolkit that is not
+   `UpToDate`; do not claim dependent features are ready after a partial failure. Start a new chat
+   to load the installed skills (restart Visual Studio only if they still do not appear).
+   Installation does not enable speech, notifications or optional extensions.
+
 ## What's in this repo
 
 | Folder | Purpose |
@@ -29,12 +63,12 @@ Personal GitHub Copilot Agent Skills for Visual Studio:
 | `agent-mailbox/` | A two-way file mailbox for any two agents on the same machine and account: a folder per direction, message kinds (instruction, question, answer, status, blocker, result, heartbeat, stop), receipt acks, fixed listening deadlines, an open-task and overdue check, and no message text in the log. Hardware approvals stay the person's. Independent of the UI skills. |
 | `vs-chat-history/` | Searches and reads local Visual Studio Copilot Chat history through the `chathistory` CLI of [VsChatHistoryToolkit](https://github.com/citsuresh/VsChatHistoryToolkit): word search, session lists and filters, capped excerpts and counts. Ships `scripts/Invoke-IdleChatRename.ps1` for independently deferred current-chat renaming after verified idle; other verified idle chats use direct native UI through `ui-interaction`. Optimized self-rename/restore passed; the latest other-chat test restored its title/context but did not fully verify return to the caller. CLI rename/undo retain separate activity, force, restart and undo-log safeguards. CLI coverage is `session-store.db` only; chat text is sensitive. |
 | `read-aloud/` | Optional current-chat speech: "enable tts" / "start tts" speaks short summaries with the Windows default voice; "disable tts" / "stop tts" stops it. Independent auto tts (`enable auto tts` / `start auto tts`; off: `disable auto tts` / `stop auto tts`) speaks only when the host Visual Studio is inactive; plain tts wins if both are on. Finish preparation, send any qualifying enabled push, then speak and immediately show the ready question/reply. Works without Bootstrap. Ships `scripts/Speak-Text.ps1`, `scripts/Speak-IfAway.ps1`, `scripts/Test-HostVsActive.ps1`, `scripts/Test-MeetingActive.ps1` (stays silent, or quieter with `"meeting":"duck"`, while a non-excluded app holds the microphone) and `scripts/AudioDucker.cs`; optional audio ducking uses `%USERPROFILE%\.copilot\tts-settings.json` (`{"duck":true,"duckPercent":25}`), compiled in memory with no build step. Unversioned and not in `skills-index.json`. |
-| `install-skills/` | Lets Copilot install| `install-skills/` | Lets Copilot install or update all the skills in this repo for you ("install skills from `<repo url>`", "check the repo and update all the skills"): `Install-Skills.ps1 -Check -Remote`, then `-Remote -Force` (and `-Prune` only after asking you). Installed by `Install-Skills.ps1` like the others. |
+| `install-skills/` | v1 discovers recorded source checkouts or the official per-user default, explains missing components and asks permission before cloning/updating/building/installing. Reuses `Install-Skills.ps1 -Check -Remote`, then approved `-Remote -Force`; `-Prune` requires separate approval. Installed by the same installer as other skills. |
 | `push-notifications/` | Optional Pushbullet alerts: "start push notifications" / "enable push notifications" turn on current-chat Completed/Question/Blocker alerts; "stop push notifications" / "disable push notifications" turn them off. Stable titles support MacroDroid; bodies contain only an approved repository name and fixed generic text. Missing credentials leave pushes off with setup guidance and require a fresh enable/start command afterward. |
 | `vs-copilot-chat-voice/` | Companion policy for [VS Copilot Chat Voice](https://github.com/citsuresh/VsCopilotChatVoice): explicit one-shot prototype reading with prepared Concise/Detailed content and verified VS ownership. Automatic reply/progress delivery requires an unavailable production bridge and authoritative Speaker state. Skill installation does not activate speech or install the application. |
 | `live-chat/` | Optional local spoken conversation with transcript cards, speech, word highlight, barge-in and owned shutdown. Conversation files stay under the working repo's `.live-chat\<chat id>\`; only the active pointer is machine-wide. Optional public UIA monitoring mirrors the current response number beside an existing Usage Meter thunderbolt, hides unavailable readings, and needs no new VSIX or installation. Audio needs Python, tkinter, `sounddevice` and the existing local Nemotron worker/model. A spoken instruction is never approval for risky actions. |
 | `Install-Skills.ps1` | Copies all skills into your personal Copilot skills folder. Auto-discovers any skill folder in this repo (containing a `SKILL.md`), so new skills added later need no script changes. Also records this clone's path in `%USERPROFILE%\.copilot\skills-source.json` and clones, updates and builds the companion toolkits under `%USERPROFILE%\.copilot\toolkits\` (see "Toolkits" below). |
-| `skills-index.json` | Generated, about 2 KB: each skill's current `version` and a one-line `whatsNew` (taken from its changelog). The skills' first-use update check reads this instead of the whole `SKILL.md` (up to 113 KB). Never edit it by hand. `install-skills` has no version and is not listed. |
+| `skills-index.json` | Generated, about 2 KB: each versioned skill's current `version` and a one-line `whatsNew` (taken from its changelog). The skills' first-use update check reads this instead of the whole `SKILL.md` (up to 113 KB). Never edit it by hand. Includes `install-skills` v1; unversioned skills such as `read-aloud` are omitted. |
 | `scripts/Update-SkillsIndex.ps1` | Regenerates `skills-index.json` from the `SKILL.md` files (no AI, no commit message). `-Check` only compares and exits 1 if the index is out of date; `-Stage` also runs `git add`. `Install-Skills.ps1 -Check` prints the result as an `INDEX:` line. |
 | `.githooks/` | `pre-commit` regenerates and stages `skills-index.json` whenever a `SKILL.md` is committed. `pre-push` warns (never blocks) if a `SKILL.md` in the pushed commits changed but its `CURRENT_SKILL_VERSION` did not, judged over the whole push so several commits before the final bump are fine. Enable once per clone: `git config core.hooksPath .githooks`. |
 | `tests/` | Manual test cases for `Install-Skills.ps1`. Test cases for the other scripts sit next to them, in each skill's `scripts/tests/` folder. |
@@ -129,29 +163,42 @@ Agent-orchestrator v50 sends and reads through the two-way `agent-mailbox` skill
 
 Skills must live in your personal Copilot skills folder
 (`%USERPROFILE%\.copilot\skills\<skill-name>\SKILL.md`) to apply automatically across every
-project on your machine — this is a manual copy step; nothing about cloning this repo installs
-anything automatically.
+project on your machine — use the installer or copy them manually; cloning alone installs nothing.
+The default per-user layout is:
 
-**Option 0 — ask Copilot (new machine):** the `install-skills` skill is not installed yet on a new
-machine, so spell the first request out once, for example:
-
-> Clone `<this-repo-url>` to `<a folder you choose>` and run
-> `.\Install-Skills.ps1 -Check`, show me the result, then run `.\Install-Skills.ps1 -Force`.
-
-The first real run records where the clone is (`%USERPROFILE%\.copilot\skills-source.json`), so the
-skills and `install-skills` find it afterwards, and builds the three toolkits (about a minute, once).
-
-After that, the short forms work in any chat: "install skills from `<repo url>`" and "check the repo
-and update all the skills" (also "are my skills up to date"). The skill clones the repo if needed, runs
-`-Check -Remote` (which asks GitHub what is new), installs with `-Remote -Force` (which pulls, then
-installs), asks before it deletes anything (`-Prune`), and finishes with a second `-Check` as proof.
-
-**Option 1 — script (recommended):**
-```powershell
-git clone <this-repo-url>
-cd visual-studio-copilot-skills
-.\Install-Skills.ps1
+```text
+%USERPROFILE%\.copilot\
+  skills\
+  toolkits\
+    Visual-Studio-Copilot-Skills\
+    GraphTools\
+    AgentDebugToolkit\
+    VsChatHistoryToolkit\
+  skills-source.json
 ```
+
+A valid existing source checkout is reused wherever it lives; it is never silently moved. The
+machine-local source record is not portable configuration: do not copy it to another machine.
+
+**Option 0 — ask Copilot (new machine):** use the prompt and self-contained workflow under
+[Start here on a new machine](#start-here-on-a-new-machine). It does not depend on an installed skill.
+
+The first real installer run records the source checkout and builds the three toolkits (about a
+minute, once; requires Git and .NET SDK 8 or later). After that, "install/update my skills" uses the
+recorded checkout or the official URL/default destination without asking you to rediscover them.
+Copilot asks permission before cloning, pulling, building or installing. Check-only requests never
+create a missing checkout. Missing components include expected paths, unavailable functionality,
+a setup offer and runnable manual commands if declined; conflicts never overwrite existing work.
+The existing installer performs approved setup; no second toolkit cloner is introduced.
+
+**Option 1 — script (clean first setup):** use this only when the destination does not exist:
+```powershell
+$source = Join-Path $env:USERPROFILE '.copilot\toolkits\Visual-Studio-Copilot-Skills'
+git clone 'https://github.com/citsuresh/Visual-Studio-Copilot-Skills.git' $source
+if ($LASTEXITCODE -ne 0) { throw 'Skills clone failed; installation was not attempted.' }
+& (Join-Path $source 'Install-Skills.ps1')
+```
+For an existing checkout, run its installer instead; do not clone over it.
 Shows exactly what's changed per skill and asks for confirmation before copying anything. Use
 `-Force` to skip the prompts once you trust it. Files that were removed from the repo but remain in
 an installed skill are listed and left in place; add `-Prune` to delete them (same confirmation).
@@ -326,7 +373,12 @@ fast-forward never overwrites uncommitted changes to tracked files. Without `-Fo
 before cloning or building. `-ToolkitBaseUrl` changes where the repos come from (default
 `https://github.com/citsuresh`; a folder path or a fork also works).
 
-To work on a toolkit, use a separate clone elsewhere (this machine uses `C:\MyFiles\Git`), not the
+Project Bootstrap now stores literal per-user GraphTools references instead of the author's
+absolute path, and verifies the wrapper on the machine executing it. Rerun Bootstrap after updating
+the graph skill to refresh existing project instructions; installing a skill alone does not rewrite
+those files. Missing tools lead to permission-gated setup guidance and an explicit fallback.
+
+To work on a toolkit, use a separate developer clone wherever you choose, not the
 folder under `.copilot\toolkits`, which belongs to the installer. A toolkit change reaches other
 machines when it is pushed; bump the toolkit's `VERSION` so the change is visible in its history. The
 locally built, unsigned executables may be flagged by antivirus software on some machines; this has not

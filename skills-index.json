@@ -9,6 +9,10 @@
       "version": 53,
       "whatsNew": "A bare decimal -Hwnd (for example 40768834) is now accepted by every script instead of being read as hex and reported as a missing window."
     },
+    "install-skills": {
+      "version": 1,
+      "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
+    },
     "live-chat": {
       "version": 6,
       "whatsNew": "Mirrors optional Usage Meter current-response credits through UIA."
@@ -18,8 +22,8 @@
       "whatsNew": "The skills repo clone is found through %USERPROFILE%\\.copilot\\skills-source.json instead of a fixed C:\\MyFiles\\Git path."
     },
     "project-memory-management-graph": {
-      "version": 30,
-      "whatsNew": "Bootstrap adds a conditional UI-map lifecycle reminder to generated project instructions."
+      "version": 31,
+      "whatsNew": "Bootstrap writes portable per-user toolkit references instead of the author's absolute paths."
     },
     "push-notifications": {
       "version": 5,
