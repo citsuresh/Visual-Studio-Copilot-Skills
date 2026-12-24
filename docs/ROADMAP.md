@@ -4,7 +4,13 @@ Edited deliberately when priorities change — not automatically overwritten eac
 
 ## Near-term
 
-- (none currently planned)
+Phone supervision of agents on several machines (planned 2026-12-12; the chosen route is Claude Remote Control, one supervising Claude session per machine, with the local agent-mailbox below it):
+
+- Check first, from the documentation and one trial: does the Claude CLI support Remote Control, and how does it sign in on a shared machine; can a session message a session on another machine (both online); does the phone show a push while another Claude session is open in the app.
+- agent-orchestrator v54, status-first rule: answer a status request from `Get-AgentMailSummary.ps1` and `Get-CopilotChatTranscript.ps1 -Last N` (read-only), not by asking a busy agent; short replies; the pending question first with its options; a small status helper over all channels.
+- Alert template for the phone: prefix first, ASCII, no task detail: `[AGENT-ASK]`, `[AGENT-BLOCKED]`, `[AGENT-DONE]`, `[AGENT-LATE]`, then machine, agent and a few words. The person plays a MacroDroid sound per prefix. The Claude push is skipped while the session is active, so retry about every minute (cap about 10 tries, batch events) and put the question at the top of the reply first.
+- Staged test: one machine and a phone status request (also while the agent works), a question and answer, two machines, overnight.
+- Optional local message encryption (per-user data protection) in agent-mailbox, with a protocol version bump.
 
 
 ## Backlog
@@ -24,3 +30,7 @@ Edited deliberately when priorities change — not automatically overwritten eac
 - `live-chat`: a script that extracts a spoken conversation from the chat's raw event log (the `Wait-UserTurn.ps1` results and `Speak-InPill.ps1` texts, between the `LIVE CHAT STARTED` and `LIVE CHAT ENDED` markers) and prints it as a dialogue. Today `vs-chat-history` v15 only describes how to do this by hand; no merge of two histories is needed, because the main chat's event log already holds both, in time order (decided with the user, 2026-12-17).
 - `live-chat`: idea only, not decided (user, 2026-12-17): branch and merge. Each live chat would start as a clean chat with a short handoff brief (open items, repo state, rules) and, when closed, write a merge note (decisions, changes, open items) that the main chat reads. Benefit: a small context per turn, so cheaper and faster. Open questions: how much has to be handed over and folded back, and two chats editing the same files (the live branch would mostly talk and plan). Kept as an idea until it is clear how it would work in practice.
 - `live-chat`: reopening a finished live chat from the main chat (user wish, 2026-12-17). Safe first step: the stop script writes a readable transcript per live chat (the dialogue with the same markers), and the end-of-session summary links to it with `vscopilot://file` links (a file link only opens a file, it cannot run a script). Second step: a read-only viewer mode of the pill (no microphone) on a chosen finished live chat, scrolled to a marker, started on request. Idea to test: a link to a small localhost web server that either starts the viewer or shows the conversation as a web page with the same cards; untested whether the chat opens such links, and it needs an always-on helper. Also done (2026-12-17): the conversation belongs to the main chat, one data folder per chat id; every live chat started from that chat continues it, with divider cards for each start and end (`Start-LiveChat.ps1 -Chat`, `-Clear`; the pill's Clear view only hides the cards).
+- Independent alert path for events that must never be missed, because the Claude push is skipped while the session is active: extend the `push-notifications` skill with a machine and agent label and a late event, or add a Teams webhook, ntfy or Pushover sender behind the same template (Pushbullet has limits).
+- Shared "presenting or in a call" check for read-aloud (stay silent) and the UI senders (refuse to type); needs a real Teams screen-share test first (see PROJECT_STATE).
+- Network mailbox transport (outbound-only broker or Teams as the transport, signed and end-to-end encrypted messages, per-machine identity), only if Remote Control proves too limited; needs IT or security approval before any code. Draft the design and threat model first.
+- Retire `Read-ClaudeReply.ps1` once no agent is started without the bootstrap.
