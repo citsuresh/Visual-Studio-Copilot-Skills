@@ -1,9 +1,10 @@
 # Code Summary
 
-This repo is a collection of GitHub Copilot CLI **skills** for use with Visual Studio Copilot. It
-has no application code of its own — each top-level skill folder contains a `SKILL.md` (the
-skill's instructions/workflows) plus supporting docs and assets. `Install-Skills.ps1` copies each
-skill folder into `%USERPROFILE%\.copilot\skills\` so they're available to the Copilot CLI.
+This repo holds GitHub Copilot CLI **skills** and their optional local runtime components for
+Visual Studio Copilot. Each top-level skill contains `SKILL.md` plus scripts/docs/assets.
+`Install-Skills.ps1` copies skills into `%USERPROFILE%\.copilot\skills\`; copying a skill does
+not install or enable a VS extension. The unused live-chat VSIX prototype is stashed locally,
+not shipped or required by the current-response UIA feature.
 
 No C# solution detected in this repo; tracked in docs-only mode (no code graph).
 
@@ -29,8 +30,8 @@ UI maps or running UI actions. This is instruction-driven, not an automatic per-
 persists verified transitions; Reuse plans from the installed helper's personal store in a fresh
 process. It pins distinct target/host instances, rechecks version/state, restores focus and accepts
 an observed About dialog title. The known saved pilot identity is recorded in PROJECT_STATE.
-The repository's full offline runner excludes this live test; Test-CheckRepo covers that exclusion,
-Command-mode invocation for script-root defaults and preservation of ordinary offline failures.
+Both offline runner modes exclude this live test; Test-CheckRepo covers that exclusion,
+Command-mode invocation for script-root defaults, routine/full selection and failure propagation.
 
 Reusable session helpers are indexed in `docs/SCRIPTS.md`. `scripts/agent/Compare-TrxCoverage.ps1`
 checks that complete passing TRX files jointly cover exactly a reference case set, rejecting
@@ -45,8 +46,10 @@ argument-echo process and input read-back/send gating with mocks, without access
 `scripts/agent/Test-ReadCopilotReply.ps1` runs the transcript and reader scripts against a fake UI
 executable serving synthetic trees to test structural reply classification, without any chat.
 `scripts/Check-Repo.ps1` is the read-only self-check run before a commit (line endings, control characters, parse errors, skill
-version/changelog/index, SCRIPTS.md rows, links, personal data; `-RunTests` adds the offline suites) and
-`scripts/agent/Test-CheckRepo.ps1` tests it against throw-away git fixtures.
+version/changelog/index, SCRIPTS.md rows, links, personal data). During routine work, `-RunRoutineTests` runs product/safety
+suites and reports the two skipped infrastructure fixture suites; existing `-RunTests` retains the full offline check before
+commits. Run the special suites when checker/index/hook infrastructure changes.
+`scripts/agent/Test-CheckRepo.ps1` tests the checker against throw-away git fixtures.
 `scripts/agent/Test-SkillUnbumpedWarning.ps1` tests the generator's "changed but not bumped" warning (SKILL.md and references files).
 `agent-mailbox/` is a two-way file mailbox for any two agents: `scripts/AgentMail.ps1` (library), `Send-AgentMail.ps1`,
 `Receive-AgentMail.ps1`, `Get-AgentMailStatus.ps1`, `Get-AgentMailSummary.ps1` (text-free timeline, `-Watch`) and `Get-AgentMailBootstrap.ps1`; the contract is `references/protocol.md` and
@@ -95,9 +98,6 @@ creation identity. Closing blocks new speech, cleans up owned roles and reconcil
 records; failed cleanup remains visible. `Test-LiveChatShutdown.py` uses disposable processes and
 non-speaking fixtures. Instructions require the same-turn agent loop but cannot enforce host
 runtime continuity or wake an idle agent; fresh-chat feedback remains pending.
-
-| Skill | Purpose |
-|---|---|
 `live_chat_uia.py` uses one cached, owned `Read-UiaResponseUsage.ps1` helper off Tk's thread,
 scoped to the explicitly pinned VS process and visible Usage Meter panel. It mirrors the bare
 current response number, not Session cost, and verifies the latest chart response entry.
@@ -106,11 +106,14 @@ retain the last verified value/timestamp, visibly dimmed with its age; unchanged
 reads stay fresh. A new response resets animation. The bounded helper is protected by an
 anonymous kill-on-close job. The existing Watch-UiaSessionCost diagnostic has opt-in numeric
 Name/Text/structure event observation; live change-event delivery remains unverified.
-`live_chat_usage.py` provides shared numeric validation/animation; its prior baseline helpers and `bridge/` are not
-used by this prototype. UIA follows the displayed VS chat and cannot independently verify its GUID.
-Usage Meter is optional; no new extension or installation is required. Numeric selection,
+`live_chat_usage.py` provides shared numeric validation/animation; its legacy baseline helpers
+are not used by the UIA feature. UIA follows the displayed VS chat and cannot independently
+verify its GUID. Usage Meter is optional; no new extension or installation is required. Numeric selection,
 reader ownership/freshness/cleanup and GUI isolation are tested separately from manual window,
 source-matching and updating verification.
+
+| Skill | Purpose |
+|---|---|
 | `project-memory-management` | Deprecated predecessor; use `project-memory-management-graph` in docs-only mode instead. |
 | `project-memory-management-graph` | Begin Session, Bootstrap, End Session and Initialize; supports docs-only repos or registered per-solution Roslyn graphs through GraphTools. Includes user-curated feature-checklist guidance and regression-audit protocols. Ships `scripts/Speak-Text.ps1`, now only a forwarder to the `read-aloud` skill's copy so the path written by Bootstrap v25 and v26 keeps working; Step 7c (v28) writes a short pointer delegating ready-handoff timing to `read-aloud`, with enabled push preceding enabled TTS. |
 | `agent-orchestrator` | Supervise a Copilot agent in another Visual Studio window; composes UI interaction and debugger skills. Reuses exact-binary capability checks and bounded raw probes; generic UIA selection never replaces card submit/echo verification. The bundled script set is the same (v32 adds an opt-in `-Trace` for per-stage timings to `Send-CopilotPrompt` and cheaper own-host, banner and draft checks that keep every guard; v33 makes it refuse at once with `InputOffScreen` when the chat input is outside the visible screen; v34 makes it and `Select-ChoicePromptOption` wait for a quiet keyboard and mouse, stop if the person starts typing, and hand their window and focus back; v35 trims about 2.7 s per send and names the other-virtual-desktop case): `Send-CopilotPrompt`, `Watch-CopilotChatV2` (default: light poll), `Watch-CopilotChatV1` (full tree/details), `Get-CopilotChatTranscript`, `Select-ChoicePromptOption` and `Compare-RepoSnapshot`; learned scripts are indexed in `scripts/SCRIPTS.md`. |

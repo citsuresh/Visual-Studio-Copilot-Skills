@@ -4,15 +4,18 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-24: User approved investigating UIA events and drafting dimmed last-good usage retention.
+2026-12-24: Live-chat v6 is committed and pushed as f52655e, together with shutdown commit 56709b5. Preparing the separately approved validation/documentation commit; installed skills remain unchanged.
 - Extended existing Watch-UiaSessionCost with optional Events mode; native C# callbacks log only numeric Name values and Text/structure event kinds, with owned-handler removal in finally. Default polling behavior is preserved. Its focused offline test passes.
 - Live read-only probe of the pinned VS: subscription succeeded, numeric element has no Text pattern, value stayed 25.8 for 30 seconds, zero changes/events. This is inconclusive for Name-event reliability; polling remains unchanged. No live chat was started.
 - Applied the approved eight-file unified patch; all applied files matched reviewed draft SHA256 hashes exactly. Source now retains the last verified value/timestamp on temporary timeout/helper/UIA failures, dims it with last-seen age and clears it on missing/ambiguous/hidden controls or changed owner/scope. Manual stale-display verification remains pending.
 - Applied-source verification: 26 reader tests, 28 usage tests, 31 selection assertions and the event filtering test pass. Full pre-commit runner: 21 suites pass, 0 FAIL and 2 existing WARN. Reader tests still emit existing unclosed-stream ResourceWarnings. Regenerated index is UpToDate; related changes remain together in v6. Temporary draft/review files cleaned up after application.
-- User approved committing/pushing only live-chat usage work and related documentation, including the existing shutdown commit. Fetched origin/main before committing: local main ahead one, behind zero. Unrelated checker/roadmap/instruction changes and unused bridge sources remain uncommitted. Installed copies remain unchanged; no installation or live-chat restart approved.
-- December 23 follow-up already applied the v6 persistent helper, blue centered Current usage label and animation; the user reported it looked fine. Earlier snapshots below predate those updates.
+- The unused VSIX prototype is preserved only in two local stashes: source 5f53110 and build artifacts 4c6f6f7. No prototype files remain in the working tree. Roadmap plans and generated instructions are excluded from the new commit; no further push, installation or live-chat restart is approved.
+- The user confirmed the blue centered Current usage row and smooth updates in the December 23 source preview. UIA follows the displayed chat, not a verified chat GUID. Manual last-seen disappearance/recovery remains pending.
+- Remaining enhancements: pickup ordering, UI cursor instructions, always-on-top, user-speech idle timeout, copying and dynamic mute menus. Runtime scripts cannot guarantee agent-turn continuity.
 
-2026-12-21: Approved UI-interaction/Bootstrap map lifecycle wiring applied; verified Help/About pilot retained; locator optimization remains abandoned.
+2026-12-21: Separate routine and full offline test selection; prior UI-map wiring was committed/pushed as 027593c, with installation and Bootstrap verified.
+- Added `Check-Repo.ps1 -RunRoutineTests`: 17 product/safety suites passed; Test-CheckRepo and Test-SkillUnbumpedWarning are reported as skipped, not deleted. Existing `-RunTests` retains the full 19-suite pre-commit check. Run special suites when checker/index/hooks change; both modes exclude live navigation.
+- All 28 checker fixture assertions passed, including routine skip reporting, full-mode precedence, special failure propagation and live exclusion. Updated README, script index and design notes. No live actions, skill edits, installation or commit/push in this follow-up.
 - Added `ui-map/scripts/ui_map.py`: Python 3.10+ standard-library CLI with per-user SQLite storage, context-guarded weighted route planning, measured transition outcomes and per-app JSON export/import. Imported edges carry no outcome history and remain candidates until verified locally.
 - Added `ui-map/SKILL.md` v1. UI-interaction v32 now describes the optional caller plan/verify/save lifecycle; graph-skill v30 propagates a conditional Bootstrap reminder. Neither skill depends on the other; no runtime hook or executor change was added.
 - Both applied skill files match the approved drafts by hash; regenerated index is UpToDate, all 8 CLI tests passed again, and the live runner passed a parser check without UI actions. Installed skills/helper match source hashes; installer reports UpToDate. Commit/push require separate confirmation.
@@ -29,11 +32,10 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Recently changed
 
+- 2026-12-24: reviewed validation tooling and matching docs for a separate commit. Restored the skill-table placement in CODE_SUMMARY, removed claims that the stashed bridge is shipped, and refreshed this state. Routine skips and full-mode precedence/failure propagation have focused regression fixtures.
 - 2026-12-21: applied and installed the approved UI-interaction v32 and graph-skill v30 drafts, verified installed hashes/UpToDate, and completed docs-only Bootstrap v30 with exact reminder and guideline checks. Updated related docs/index. Fixed live-test exclusion and approved Command-mode routing in the full offline runner; three new fixture regressions and all 19 suites passed. Kept regression tests; removed only temporary proposal artifacts.
 - 2026-12-21: added and live-tested Test-UiMapNavigation (Learn and separate-process Reuse), corrected the observed About dialog title, and documented the saved route in the scripts index/state/summary. Reran all 8 offline tests. Production UI-map helper and installed skills unchanged.
 - 2026-12-21: removed only the temporary locator review tree; production sender and installed skills unchanged. Updated this state and the design-decision log; UI-map implementation left untouched.
-- 2026-12-20 (uncommitted): UI-map helper, eight-case offline suite, `ui-map` v1 skill, `ui-interaction` v31 pointer, and related docs; agent-orchestrator restored to its v53 baseline, and v54 was never installed.
-- 2026-12-17 (uncommitted): new skill `live-chat` v1 (spoken two-way conversation: live transcriber, chat-card window, spoken replies with barge-in) with its README row, `docs/SCRIPTS.md` rows, a design decision and an index entry.
 - Pre-existing uncommitted: `.github/copilot-instructions.md` remains excluded from commits (Bootstrap refreshed its generated section); `docs/ROADMAP.md` remains untouched.
 
 ## Open tasks/bugs
@@ -57,7 +59,7 @@ This file is overwritten (not appended) at the end of each working session. Earl
   them). `Test-ReadAloud.ps1` and `Test-WatcherProgress.ps1` run only via `-Command`.
 - Idea, not started: split `AgentCursor.ps1` into a library (no `param`) and a command-line script, so dot-sourcing it cannot reset
   the caller's variables; skip the idle check at theme Begin when the orchestrator already knows the worker is idle (about 10 s).
-- `scripts/Check-Repo.ps1 -RunTests` reports 0 FAIL and 2 WARN: 14 unchanged legacy files with LF line endings and `Install-Skills.ps1` has non-ASCII text without a BOM. All 19 offline suites passed. Legacy files were not normalized. It is not wired into `.githooks`; the person decides.
+- Latest `scripts/Check-Repo.ps1 -RunTests`: 21 offline suites pass, 0 FAIL and 2 WARN (unchanged legacy LF files and Install-Skills encoding). Legacy files were not normalized; automatic checker execution is not wired into `.githooks`.
 - Teams screen-share detection for the quiet wait is untested until the person can share a screen.
   The same detection would serve read-aloud: its meeting check (`Test-MeetingActive.ps1`) only sees an app holding the microphone, so a Teams screen share without the microphone is not detected and speech would still play. The UI senders (`Send-CopilotPrompt.ps1`, the conservative send, `Select-ChoicePromptOption.ps1`, `Send-ClaudePrompt.ps1`) would refuse to type on the same signal. The mailbox tier needs none. Plan: test a real share, then one shared "presenting or in a call" check for both.
 - The Windows agent-activity limit: input sent by this machine's agents cannot be told from the person's input.

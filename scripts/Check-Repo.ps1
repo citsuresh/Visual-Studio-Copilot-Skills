@@ -19,17 +19,22 @@
       personal-data  in tracked text files: no per-user profile path, no word equal to the current Windows user name (4+ characters)
                      and no configured git e-mail address (local or global; public/example addresses are skipped). Values are read at
                      run time, none is stored here. The generated .github\copilot-instructions.md is exempt, as the Bootstrap writes it.
-      tests          only with -RunTests: runs offline scripts\agent\Test-*.ps1 and FAILs on a non-zero exit. Excludes
-                     Test-UiMapNavigation.ps1, which requires distinct live VS targets and hands-off approval.
+      tests          with -RunTests: runs all offline scripts\agent\Test-*.ps1 and FAILs on a non-zero exit.
+                     -RunRoutineTests skips the checker and version-warning fixture-repository suites; run those when
+                     infrastructure changes or use -RunTests before a commit. Both modes exclude Test-UiMapNavigation.ps1,
+                     which requires distinct live VS targets and hands-off approval. Skipped routine suites are reported.
 
 .PARAMETER Root
     Repo root (default: the folder above this script).
 
 .PARAMETER RunTests
-    Also run the offline test suites.
+    Also run all offline test suites. Takes precedence over RunRoutineTests.
 
 .PARAMETER AsJson
-    Print the results as JSON (exit code unchanged).
+    Print the results as JSON (exit code unchanged), including SkippedTests.
+
+.PARAMETER RunRoutineTests
+    Also run routine offline suites, excluding Test-CheckRepo.ps1 and Test-SkillUnbumpedWarning.ps1.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Check-Repo.ps1
@@ -38,7 +43,8 @@
 param(
     [string]$Root,
     [switch]$RunTests,
-    [switch]$AsJson
+    [switch]$AsJson,
+    [switch]$RunRoutineTests
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
@@ -219,7 +225,9 @@ foreach ($rel in $existing) {
 }
 
 # ---- tests (optional) ----
-if ($RunTests) {
+$skippedTests = @()
+if ($RunTests -or $RunRoutineTests) {
+    $specialSuites = @('Test-CheckRepo.ps1', 'Test-SkillUnbumpedWarning.ps1')
     $viaCommand = @(
         'Test-IdleChatRename.ps1',
         'Test-InstallSkillsCredential.ps1',
@@ -229,6 +237,10 @@ if ($RunTests) {
         'Test-WatcherProgress.ps1'
     )
     foreach ($suite in @(Get-ChildItem -LiteralPath (Join-Path $Root 'scripts\agent') -Filter 'Test-*.ps1' -File | Where-Object { $_.Name -ne 'Test-UiMapNavigation.ps1' } | Sort-Object Name)) {
+        if (-not $RunTests -and $specialSuites -contains $suite.Name) {
+            $skippedTests += $suite.Name
+            continue
+        }
         $saved = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try {
             if ($viaCommand -contains $suite.Name) { $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$($suite.FullName)'" 2>&1) }
@@ -246,9 +258,10 @@ if ($RunTests) {
 $fails = @($results | Where-Object { $_.Level -eq 'FAIL' })
 $warns = @($results | Where-Object { $_.Level -eq 'WARN' })
 if ($AsJson) {
-    [pscustomobject]@{ Fail = $fails.Count; Warn = $warns.Count; Passed = $passes; Problems = @($results) } | ConvertTo-Json -Depth 5
+    [pscustomobject]@{ Fail = $fails.Count; Warn = $warns.Count; Passed = $passes; Problems = @($results); SkippedTests = @($skippedTests) } | ConvertTo-Json -Depth 5
 } else {
     foreach ($r in $results) { Write-Host ("{0}  {1}: {2}" -f $r.Level, $r.Check, $r.Message) }
+    foreach ($suite in $skippedTests) { Write-Host "SKIP  tests: $suite (special-purpose; use -RunTests for the full offline check)." }
     foreach ($key in $passes.Keys) { Write-Host ("PASS  {0}: {1} checked" -f $key, $passes[$key]) }
     Write-Host ("CHECK-REPO: {0} FAIL, {1} WARN" -f $fails.Count, $warns.Count)
 }

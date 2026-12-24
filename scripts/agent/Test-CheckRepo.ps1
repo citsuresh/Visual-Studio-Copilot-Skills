@@ -48,13 +48,14 @@ function New-Fixture([string]$Name, [switch]$NoGenerator) {
     return $root
 }
 
-function Invoke-Checker([string]$Root, [switch]$RunTests) {
+function Invoke-Checker([string]$Root, [switch]$RunTests, [switch]$RunRoutineTests) {
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $checker, '-Root', $Root, '-AsJson')
     if ($RunTests) { $arguments += '-RunTests' }
+    if ($RunRoutineTests) { $arguments += '-RunRoutineTests' }
     $saved = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $out = (& powershell.exe @arguments 2>&1 | Out-String); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $saved }
     $json = $out.Trim() | ConvertFrom-Json
-    return [pscustomobject]@{ Code = $code; Fail = [int]$json.Fail; Warn = [int]$json.Warn; Passed = $json.Passed; Problems = @($json.Problems); Raw = $out }
+    return [pscustomobject]@{ Code = $code; Fail = [int]$json.Fail; Warn = [int]$json.Warn; Passed = $json.Passed; Problems = @($json.Problems); SkippedTests = @($json.SkippedTests); Raw = $out }
 }
 function Has-Problem($Result, [string]$Level, [string]$Check) { return (@($Result.Problems | Where-Object { $_.Level -eq $Level -and $_.Check -eq $Check }).Count -gt 0) }
 
@@ -212,6 +213,22 @@ try {
     Write-FixtureFile $fx 'scripts\agent\Test-IdleChatRename.ps1' 'param([string]$SourcePath = (Join-Path $PSScriptRoot "fixture"))'
     $r = Invoke-Checker $fx -RunTests
     Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0 -and $r.Passed.tests -eq 1) "A suite using a script-root parameter default must run through Command mode: $($r.Raw)"
+
+    $fx = New-Fixture 'routine-skips-special-suites'
+    Write-FixtureFile $fx 'scripts\agent\Test-Demo.ps1' "Write-Output 'routine passed'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-CheckRepo.ps1' "throw 'The checker fixture suite must not run routinely.'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-SkillUnbumpedWarning.ps1' "throw 'The version-warning fixture suite must not run routinely.'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-UiMapNavigation.ps1' "throw 'The live navigation test must not run unattended.'`n"
+    $r = Invoke-Checker $fx -RunRoutineTests
+    Assert-True ($r.Code -eq 0 -and $r.Fail -eq 0 -and $r.Passed.tests -eq 1 -and ($r.SkippedTests -join ',') -eq 'Test-CheckRepo.ps1,Test-SkillUnbumpedWarning.ps1') "Routine mode must run ordinary tests and report both skipped infrastructure suites: $($r.Raw)"
+
+    $fx = New-Fixture 'full-includes-special-suites'
+    Write-FixtureFile $fx 'scripts\agent\Test-Demo.ps1' "Write-Output 'offline passed'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-CheckRepo.ps1' "Write-Output 'checker fixture passed'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-SkillUnbumpedWarning.ps1' "throw 'Expected special-suite failure.'`n"
+    Write-FixtureFile $fx 'scripts\agent\Test-UiMapNavigation.ps1' "throw 'The live navigation test must not run unattended.'`n"
+    $r = Invoke-Checker $fx -RunTests -RunRoutineTests
+    Assert-True ($r.Code -eq 1 -and $r.Fail -eq 1 -and $r.Passed.tests -eq 2 -and $r.SkippedTests.Count -eq 0 -and @($r.Problems | Where-Object { $_.Check -eq 'tests' -and $_.Message -like 'Test-SkillUnbumpedWarning.ps1 exited 1*' }).Count -eq 1) "Full mode must take precedence, execute both infrastructure suites, report their failures and still exclude live navigation: $($r.Raw)"
 
     $fx = New-Fixture 'no-generator' -NoGenerator
     $r = Invoke-Checker $fx

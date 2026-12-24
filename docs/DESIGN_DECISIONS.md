@@ -778,6 +778,12 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Alternative rejected:** A runtime per-click hook would add a cross-skill dependency and overhead. Instruction-driven guidance does not mechanically enforce future agent behavior or establish time savings.
 - **Validation boundary:** Both approved source drafts matched by hash, the generated index passed, and all eight CLI tests passed. Earlier live Learn and fresh-process Reuse verified one English VS Help/About profile; the new guidance has not been exercised in a fresh agent chat. Existing projects need installation and another Bootstrap to receive the reminder.
 
+## 2026-12-21 - Separate routine and full offline test selection
+
+- **Decision:** Add `Check-Repo.ps1 -RunRoutineTests`, excluding only Test-CheckRepo and Test-SkillUnbumpedWarning. Keep existing `-RunTests` as the full offline pre-commit check; full mode takes precedence and neither mode runs live navigation.
+- **Rationale:** Disposable-repository infrastructure regressions need not accompany ordinary product/skill work. Report skipped names in console/JSON, retain product/safety coverage, and run the special suites when checker/index/hooks change.
+- **Alternative rejected:** Deleting tests after a successful run loses regression coverage. Changing existing `-RunTests` semantics would silently reduce coverage for current callers. No timing improvement is claimed.
+
 ## 2026-12-23 - Keep the live-chat agent turn open through instruction-level guidance
 
 - **Decision:** Address enhancement item one first in live-chat v4: no final main-chat answer while active; check queued speech after long work, speak results, then wait again within the same turn. Silence and a normal wait timeout are not end conditions. Stop explicitly or report a real failure, reconcile the session, then summarize.

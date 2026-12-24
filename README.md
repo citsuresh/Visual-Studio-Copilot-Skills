@@ -332,6 +332,16 @@ machines when it is pushed; bump the toolkit's `VERSION` so the change is visibl
 locally built, unsigned executables may be flagged by antivirus software on some machines; this has not
 been verified.
 
+## Offline validation
+
+During routine work, use `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Check-Repo.ps1 -RunRoutineTests`.
+It keeps product/safety regression suites and reports two skipped infrastructure suites:
+`Test-CheckRepo.ps1` and `Test-SkillUnbumpedWarning.ps1`, which rebuild disposable git repositories.
+Run those suites when checker/index/hook infrastructure changes. Before a commit, use the existing
+`-RunTests` switch instead for the full offline check; it takes precedence if both switches are supplied.
+No tests are deleted. Both modes exclude live UI-map navigation, which still requires explicit
+hands-off approval; the Python UI-map suite is run separately for UI-map changes.
+
 ## Design notes
 
 - **Scope-restricted**: both skills are explicit that they never create a new repository and
