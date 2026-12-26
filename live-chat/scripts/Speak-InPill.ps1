@@ -106,7 +106,11 @@ try {
         $speakingFile = (Join-Path $Folder 'speaking.json').Replace("'", "''")
         $closedFile = (Join-Path $Folder 'closed.flag').Replace("'", "''")
         $stopFile = (Join-Path $Folder 'stop.flag').Replace("'", "''")
-        $command = "& { `$ErrorActionPreference = 'Stop'; try { if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; Add-Type -ReferencedAssemblies System.Speech -TypeDefinition (Get-Content -Raw '$talkSource'); if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; [Talk]::Say('$quoted', '$speakingFile') } catch { [IO.File]::WriteAllText('$childErrorPath', `$_.Exception.Message); exit 5 } } 1> '$stdoutPath' 2> '$stderrPath'"
+        # Windows remembers an app's mute after the process exits, which would also silence other PowerShell speech.
+        $muteFlag = (Join-Path $Folder 'voice-muted.flag').Replace("'", "''")
+        $muteSource = (Join-Path $PSScriptRoot 'ProcessMute.cs').Replace("'", "''")
+        $unmuteOnExit = "if (Test-Path -LiteralPath '$muteFlag') { try { Add-Type -TypeDefinition (Get-Content -Raw '$muteSource'); [void][ProcessMute]::SetMute(`$PID, `$false) } catch { } }"
+        $command = "& { `$ErrorActionPreference = 'Stop'; try { if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; Add-Type -ReferencedAssemblies System.Speech -TypeDefinition (Get-Content -Raw '$talkSource'); if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; [Talk]::Say('$quoted', '$speakingFile'); $unmuteOnExit } catch { [IO.File]::WriteAllText('$childErrorPath', `$_.Exception.Message); exit 5 } } 1> '$stdoutPath' 2> '$stderrPath'"
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
         try {
             # Child-owned capture avoids parent asynchronous pipe readers during forced shutdown.
@@ -135,19 +139,21 @@ try {
     $lastApply = [DateTime]::MinValue
     while (-not $speaker.HasExited) {
         if ((Test-Path -LiteralPath (Join-Path $Folder 'closed.flag')) -or (Test-Path -LiteralPath (Join-Path $Folder 'stop.flag'))) {
+            if ($wasMuted) { [void][ProcessMute]::SetMute($speaker.Id, $false) }
             $speaker.Kill()
             $closed = $true
             break
         }
         $volume = Read-Volume
         $starting = ((Get-Date) - $speechStart).TotalSeconds -lt 5
-        if ($volume -ne $appliedVolume -or ($starting -and ((Get-Date) - $lastApply).TotalMilliseconds -gt 400)) {
+        $reapply = $volume -ne $appliedVolume -or ($starting -and ((Get-Date) - $lastApply).TotalMilliseconds -gt 400)
+        if ($reapply) {
             [void][ProcessMute]::SetVolume($speaker.Id, [single]($volume / 100.0))
             $appliedVolume = $volume
             $lastApply = Get-Date
         }
         $muted = Test-Path -LiteralPath (Join-Path $Folder 'voice-muted.flag')
-        if ($muted -or $wasMuted) { [void][ProcessMute]::SetMute($speaker.Id, $muted); $wasMuted = $muted }
+        if ($reapply -or $muted -or $wasMuted) { [void][ProcessMute]::SetMute($speaker.Id, $muted); $wasMuted = $muted }
         $live = Read-Live
         $real = $false
         if ($live -and $live -ne $baseline -and ((Get-Date) - $speechStart).TotalSeconds -gt 1.0) {
@@ -158,6 +164,7 @@ try {
         $hits = if ($real) { $hits + 1 } else { 0 }
         if ($hits -ge 3) {
             [IO.File]::AppendAllText((Join-Path $Folder 'bargein.log'), ("{0} interrupted by: {1}`n" -f [DateTime]::UtcNow.ToString('HH:mm:ss'), $live))
+            if ($wasMuted) { [void][ProcessMute]::SetMute($speaker.Id, $false) }
             $speaker.Kill()
             $interrupted = $true
             break

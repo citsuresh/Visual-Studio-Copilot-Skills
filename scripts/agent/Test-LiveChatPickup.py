@@ -2,12 +2,15 @@
 import importlib.util
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 PILL = Path(__file__).resolve().parents[2] / "live-chat" / "scripts" / "live_chat_pill.py"
 spec = importlib.util.spec_from_file_location("live_chat_pill_under_test", PILL)
 pill = importlib.util.module_from_spec(spec)
+sys.path.insert(0, str(PILL.parent))  # the pill imports its sibling modules
 spec.loader.exec_module(pill)
 
 
@@ -77,6 +80,63 @@ class PickupOrderingTests(unittest.TestCase):
 
         self.assertIs(ordered[0], cancelled)
         self.assertTrue(ordered[0]["cancelled"])
+
+
+class WindowPlacementTests(unittest.TestCase):
+    def fitted(self, keep_top, collapsed, top, height, needed):
+        window = MagicMock(resizing=False, keep_top=keep_top, collapsed=collapsed, content_h=0, cards_max=100,
+                           fixed_height=False, scrollbar_shown=False, width=400)
+        window.canvas.cget.return_value = "0"
+        window.root.winfo_x.return_value = 30
+        window.root.winfo_y.return_value = top
+        window.root.winfo_width.return_value = 400
+        window.root.winfo_height.return_value = height
+        window.root.winfo_reqheight.return_value = needed
+        window.root.winfo_screenheight.return_value = 1000
+        pill.Pill.fit(window)
+        return window.root.geometry.call_args.args[0]
+
+    def test_minimize_keeps_the_top_left_corner(self):
+        self.assertEqual(self.fitted(True, True, 200, 500, 40), "400x40+30+200")
+
+    def test_expanding_near_the_bottom_stays_on_screen(self):
+        self.assertEqual(self.fitted(True, False, 900, 40, 500), "400x500+30+500")
+
+    def test_ordinary_growth_keeps_the_bottom_edge(self):
+        self.assertEqual(self.fitted(False, False, 600, 100, 300), "400x300+30+400")
+
+
+class StartupTests(unittest.TestCase):
+    def test_a_new_window_starts_refreshing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick") as tick, patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+            try:
+                tick.assert_called_once_with()
+            finally:
+                window.root.destroy()
+
+
+class ScrollPositionTests(unittest.TestCase):
+    def scroll_moves(self, view):
+        window = MagicMock(folder="unused-test-folder", hidden_before="", page_end=None, signature=None,
+                           close_error="", collapsed=False, scroll_to=None, content_h=1000, stopped_since=None)
+        window.session_markers.return_value = []
+        window.canvas.yview.return_value = view
+        window.canvas.cget.return_value = "100"
+        window.flag_path.return_value = "unused-test-flag"
+        with patch.object(pill, "read_json", return_value={"state": "listening"}), \
+                patch.object(pill, "read_jsonl", return_value=[]), \
+                patch.object(pill, "read_text", return_value=""):
+            pill.Pill.tick_body(window)
+        window.rebuild.assert_called_once()
+        return [call.args[0] for call in window.canvas.yview_moveto.call_args_list]
+
+    def test_rebuild_keeps_the_view_of_a_scrolled_up_reader(self):
+        self.assertEqual(self.scroll_moves((0.1, 0.4)), [])
+
+    def test_rebuild_follows_a_reader_at_the_bottom(self):
+        self.assertEqual(self.scroll_moves((0.7, 1.0)), [1.0])
 
 
 if __name__ == "__main__":

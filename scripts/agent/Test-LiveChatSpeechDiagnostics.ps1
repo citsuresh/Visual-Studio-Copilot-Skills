@@ -75,4 +75,19 @@ try {
     Microsoft.PowerShell.Management\Remove-Item -LiteralPath $Folder -Recurse -Force
 }
 Check ($failure.Contains('Synthetic capture cleanup failure') -and $lock.Released -and $lock.Disposed) 'capture cleanup failure remains explicit and cannot strand the speech mutex'
+Add-Type -TypeDefinition 'using System.Collections.Generic; public static class ProcessMute { public static List<bool> Mutes = new List<bool>(); public static int SetMute(int id, bool mute) { Mutes.Add(mute); return 1; } public static int SetVolume(int id, float level) { return 1; } }'
+$loop = $ast.Find({ param($node) $node -is [Management.Automation.Language.WhileStatementAst] -and $node.Condition.Extent.Text -like '*speaker.HasExited*' }, $true)
+if (-not $loop) { throw 'Missing speech monitoring loop.' }
+$Folder = Join-Path ([IO.Path]::GetTempPath()) ('speech-mute-test-' + [guid]::NewGuid().ToString('N'))
+$speaker = [pscustomobject]@{ Id = 1; Polls = 0 }
+$speaker | Add-Member ScriptProperty HasExited { $this.Polls++; $this.Polls -gt 1 }
+function Read-Volume { 100 }
+function Read-Live { '' }
+$speechStart = Get-Date
+$appliedVolume = -1
+$lastApply = [DateTime]::MinValue
+$wasMuted = $false
+$baseline = ''
+. ([scriptblock]::Create($loop.Extent.Text))
+Check ([ProcessMute]::Mutes.Count -eq 1 -and -not [ProcessMute]::Mutes[0]) 'an unmuted reply clears a mute that Windows remembered from an earlier reply'
 Write-Output "PASS: $count speech diagnostic/cleanup assertions (no audio or live processes)."

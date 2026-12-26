@@ -184,6 +184,7 @@ class Pill:
 		self.hidden_before = ""  # "Clear view": cards up to this time are not shown, until the pill is closed; the files keep them
 		self.seen_turns = None
 		self.resizing = False
+		self.keep_top = False
 		self.ghost = None
 		self.rebuild_job = None
 		self.full_rebuild = False
@@ -338,7 +339,7 @@ class Pill:
 		no_activate(root)
 		self.apply_volume()
 		if saved.get("collapsed"):  # same state as when it was last closed
-			self.toggle_collapsed()
+			self.toggle_collapsed(keep_top=False)  # the saved place is the bottom edge
 		self.tick()
 
 	def set_metrics(self):
@@ -545,7 +546,10 @@ class Pill:
 		height = self.root.winfo_height()
 		if needed != height or self.root.winfo_width() != self.width:
 			bottom = self.root.winfo_y() + height
-			top = self.root.winfo_y() if self.resizing else max(0, bottom - needed)  # the grip drags the bottom-right corner; otherwise the bottom edge stays put
+			top = self.root.winfo_y() if self.resizing or self.keep_top else max(0, bottom - needed)  # the grip and minimize keep the top-left corner; otherwise the bottom edge stays put
+			screen_h = self.root.winfo_screenheight()
+			if self.keep_top and not self.collapsed and top < screen_h:  # expanding near the bottom: stay on screen
+				top = max(0, min(top, screen_h - needed))
 			self.root.geometry("%dx%d+%d+%d" % (self.width, needed, self.root.winfo_x(), top))
 
 	# ---- drawing on the canvas -------------------------------------------------------------------------------
@@ -690,9 +694,10 @@ class Pill:
 		else:
 			button.create_line(9, 18, 19, 18, fill=FG, width=2)
 
-	def toggle_collapsed(self):
+	def toggle_collapsed(self, keep_top=True):
 		"""Minimize: hide the cards and the resize grip so only the header line remains (the window has no taskbar button to minimize to)."""
 		self.collapsed = not self.collapsed
+		self.keep_top = keep_top  # stays set until the next refresh, which may add cards that arrived while minimized
 		if self.collapsed:
 			self.usage_row.pack_forget()
 			self.stop_usage_animation()
@@ -974,7 +979,8 @@ class Pill:
 		if signature != self.signature:
 			self.signature = signature
 			self.rebuild(items, "Say something. I am listening." if colour == GREEN else "", pending)
-			at_bottom = self.page_end is None  # while reading an earlier page the view stays where it is
+			if self.page_end is not None:
+				at_bottom = False  # while reading an earlier page the view stays where it is
 		self.sync_tail(pending, live_text)
 		speaking = read_json(os.path.join(self.folder, "speaking.json"))
 		self.update_highlight(speaking)
@@ -982,6 +988,7 @@ class Pill:
 		if self.think_item is not None:
 			self.canvas.itemconfig(self.think_item, text=self.busy_word + "." * (1 + int(time.time() * 2.5) % 3))
 		self.fit()
+		self.keep_top = False
 		region = (0, 0, self.canvas_w, max(1, self.content_h))
 		if region != self.last_region:  # reconfigure only when the content size changed
 			self.last_region = region

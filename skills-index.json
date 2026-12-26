@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 8,
-      "whatsNew": "Places delivered user cards at their pickup time in the conversation sequence, using pickup order to break ties; transcript rows/timestamps stay unchanged, cancelled turns are excluded, and older-page order stays frozen."
+      "version": 9,
+      "whatsNew": "Fixes replies staying silent after the speaker button was used, because Windows remembers the mute of the PowerShell speech app."
     },
     "project-memory-management": {
       "version": 3,
