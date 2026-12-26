@@ -82,7 +82,8 @@ solution would have `docs/full-graph.<slug>.json` and `docs/project-dependencies
 - Do not commit or push automatically — wait for explicit user confirmation first.
 - If the `vs-chat-history` skill is installed, use it to search earlier Visual Studio Copilot Chat
   conversations on this machine (for example "what did we decide about X", "which chat worked on Y").
-  It reads `session-store.db` only, and chat text is confidential: show short excerpts only. Ignore
+  It reads `session-store.db` and, for chats missing from it, the `session-state` folders; chat text is
+  confidential: show short excerpts only. Ignore
   this note if the skill is not installed.
 - Skill update workflow: when asked to change a skill's `SKILL.md` (or other skill file) in this
   repo, follow this sequence and do not skip or reorder steps:
@@ -98,6 +99,9 @@ solution would have `docs/full-graph.<slug>.json` and `docs/project-dependencies
      repo's version exactly (e.g. compare file hashes) — don't just assume the copy succeeded.
   5. Ask whether to commit and push. Never commit or push without an explicit yes to this
      specific question, even if the user already asked for the change and the install.
+  Autopilot exception: when the user has asked you to work on autopilot for this task, apply the change
+  directly (skip steps 1 and 2), install only if the user allowed it, report the changed files at the end
+  and hold before commit. Step 5 still applies.
 
 ## Response Guidelines
 

@@ -6,8 +6,8 @@
       "whatsNew": "The timeline also shows route events that agent-orchestrator writes into a channel's log."
     },
     "agent-orchestrator": {
-      "version": 54,
-      "whatsNew": "A new Get-AgentHistoryStatus.ps1 reads a short agent status and last reply from the chat history, to see what a silent or unreadable agent is doing."
+      "version": 55,
+      "whatsNew": "Fixes -WaitReply being silently skipped with -Bootstrap; a wait that is skipped is now reported in ReplyNote."
     },
     "install-skills": {
       "version": 1,

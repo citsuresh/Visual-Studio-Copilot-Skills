@@ -46,3 +46,9 @@ This is planned work only; adding this item does not authorize an audit, skill e
 - Shared "presenting or in a call" check for read-aloud (stay silent) and the UI senders (refuse to type); needs a real Teams screen-share test first (see PROJECT_STATE).
 - Network mailbox transport (outbound-only broker or Teams as the transport, signed and end-to-end encrypted messages, per-machine identity), only if Remote Control proves too limited; needs IT or security approval before any code. Draft the design and threat model first.
 - Retire `Read-ClaudeReply.ps1` once no agent is started without the bootstrap.
+- UI maps: storage and sharing, to be discussed (user, 2026-12-26; nothing decided).
+  - Visibility: the SQLite map can only be read through the helper. Options: a readable file written beside it after each change, or one JSON file per app (needs locking and a migration).
+  - Sharing: where a team copy of an app's map lives (the app's repo or a company-hosted repo); not this skills repo. Export and import exist; import only adds and never overwrites.
+  - Missing: backup and restore with history, export of all apps, delete or replace of a wrong route.
+  - `ui-navigation-orchestrator` keeps its own tree file and does not mention `ui-map`; settle which holds what.
+  - Measure one common route with and without the map before adding features.

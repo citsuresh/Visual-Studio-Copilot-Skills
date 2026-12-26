@@ -410,7 +410,12 @@ if ($Bootstrap) {
 $postedMs = Get-MailNowMs
 $result = Invoke-AgentMessage -MessageText $sendText
 $result.ElapsedMs = [int]$clock.ElapsedMilliseconds
-if ($WaitReply -and $result.Sent -and $result.Tier -eq 'Mailbox' -and -not $StopListening) {
+if ($WaitReply -and $result.Sent -and -not $StopListening -and $result.Tier -ne 'Mailbox' -and -not $Bootstrap) {
+    # A message typed into the chat without the mailbox instructions gets no mailbox reply; say so.
+    Add-Member -InputObject $result -NotePropertyName ReplyFound -NotePropertyValue $false
+    Add-Member -InputObject $result -NotePropertyName ReplyNote -NotePropertyValue "Not waited: the message went by $($result.Tier), not the mailbox. Read the chat, or check -Status."
+}
+elseif ($WaitReply -and $result.Sent -and -not $StopListening) {
     $replyClock = [Diagnostics.Stopwatch]::StartNew()
     $note = $null; $reply = $null
     try { $reply = Wait-AgentReply -ChannelName $Channel -SinceMs $postedMs -TimeoutSeconds $ReplyTimeoutSeconds -InstructionId $(if ($Kind -ceq 'instruction') { [string]$result.MessageId } else { '' }) }

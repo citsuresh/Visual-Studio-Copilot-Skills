@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 54`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 55`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -507,6 +507,13 @@ person asks for it.
 
 **Kinds.** A normal send is an `instruction`. `-Kind question|status` sends that kind; an answer to the agent's question is
 `-Kind answer -ReplyTo <ReplyId> -Text '<answer>'`. A stop is only `-StopListening`.
+
+`-WaitReply` works with `-Bootstrap` too (the first message goes by UI, the reply comes by mailbox).
+
+**While you check the agent's work.** The agent stops listening after two timeouts (about four minutes without a message).
+If your check takes longer and you may send fixes, send
+`-Kind status -Text 'Testing your result, keep listening'` about every three minutes. For a check of more than about ten
+minutes let it stop, and send the next instruction with `-Bootstrap` again.
 
 **Reading the answer.** `-WaitReply` waits for the agent's next `result`, `question` or `blocker` (or its `answer`, after a question of yours) and returns `Reply` (its text),
 `ReplyKind`, `ReplyId`, `ReplyFound`, `ReplyWaitMs` and `ReplyUpdates` (the other messages that arrived with or before it: statuses, a second message of the same batch, and older ones marked `earlier`; nothing is dropped unseen). It reads the
