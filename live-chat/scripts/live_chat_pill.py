@@ -97,6 +97,58 @@ def local_stamp(utc_text):
 		return None
 
 
+def item_order_key(turn):
+	if turn.get("role") == "user" and turn.get("turnId"):
+		return ("user", turn["turnId"])
+	return (turn.get("role", ""), turn.get("utc", ""), turn.get("text", ""), bool(turn.get("progress")), bool(turn.get("_status")))
+
+
+def item_order_signature(items):
+	return tuple(item_order_key(turn) for turn in items)
+
+
+def order_items_for_display(items, pickup_events, frozen_order=None):
+	"""Move picked-up user cards by pickup time without changing their original UTC stamps."""
+	pickup_by_turn = {}
+	for row in pickup_events:
+		if not isinstance(row, dict):
+			continue
+		turn_id, turn_utc = row.get("turnId"), row.get("turnUtc")
+		picked_utc, order = row.get("pickedUpUtc"), row.get("order")
+		if not isinstance(turn_id, str) or not turn_id or not isinstance(turn_utc, str) or not turn_utc:
+			continue
+		if not isinstance(picked_utc, str) or local_stamp(picked_utc) is None:
+			continue
+		if isinstance(order, bool) or not isinstance(order, int) or order < 1:
+			continue
+		pickup_by_turn.setdefault(turn_id, row)
+
+	def display_key(index_turn):
+		index, turn = index_turn
+		if turn.get("_status"):
+			return (2, turn.get("utc", ""), 0, 0, index)
+		pickup = pickup_by_turn.get(turn.get("turnId")) if turn.get("role") == "user" and not turn.get("cancelled") else None
+		if pickup and pickup["turnUtc"] == turn.get("utc"):
+			return (0, pickup["pickedUpUtc"], 1, pickup["order"], index)
+		return (0, turn.get("utc", ""), 0, 0, index)
+
+	ordered = [turn for _, turn in sorted(enumerate(items), key=display_key)]
+	if frozen_order is None:
+		return ordered
+	available = {}
+	for turn in ordered:
+		available.setdefault(item_order_key(turn), []).append(turn)
+	kept_ids = set()
+	prefix = []
+	for key in frozen_order:
+		bucket = available.get(key)
+		if bucket:
+			turn = bucket.pop(0)
+			prefix.append(turn)
+			kept_ids.add(id(turn))
+	return prefix + [turn for turn in ordered if id(turn) not in kept_ids]
+
+
 def age_seconds(utc_text):
 	try:
 		moment = datetime.strptime(utc_text, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
@@ -139,6 +191,8 @@ class Pill:
 		self.last_day = None
 		self.scroll_to = None
 		self.page_end = None  # None: the newest cards; otherwise the end (exclusive) of the earlier page being read
+		self.frozen_order = None  # keep older-page ordering stable while new pickup events arrive
+		self.display_items = []
 		self.drawn_limit = 2 * VISIBLE_CARDS
 		for key, flag in (("mic_muted", "mic-muted.flag"), ("voice_muted", "voice-muted.flag")):
 			if key in saved:  # restore the mute states of the last session
@@ -467,6 +521,7 @@ class Pill:
 		"""Hide the cards shown so far; the conversation files are not changed."""
 		self.hidden_before = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 		self.page_end = None
+		self.frozen_order = None
 		self.full_rebuild = True
 		self.signature = None
 
@@ -599,6 +654,8 @@ class Pill:
 		"""Go to the page before the one that is drawn."""
 		if not self.offset:
 			return
+		if self.page_end is None:
+			self.frozen_order = [item_order_key(turn) for turn in self.display_items]
 		self.page_end = self.offset
 		self.scroll_to = 1.0  # continue reading from the newest card of that page
 		self.full_rebuild = True
@@ -690,6 +747,7 @@ class Pill:
 		if self.page_end is not None and self.page_end >= total:
 			self.page_end = None  # past the last page: back to the live view
 			self.offset = None
+			self.frozen_order = None
 		if self.page_end is not None:  # reading an earlier page: nothing new is drawn until the person pages forward
 			self.offset = max(0, self.page_end - VISIBLE_CARDS)
 			turns = turns[self.offset:self.page_end]
@@ -700,7 +758,7 @@ class Pill:
 				self.drawn_limit = 2 * VISIBLE_CARDS
 				self.full_rebuild = True
 			turns = turns[self.offset:]
-		shown = [(turn["role"], turn["text"], bool(turn.get("queued")), bool(turn.get("cancelled"))) for turn in turns]
+		shown = [(turn["role"], turn["text"], bool(turn.get("queued")), bool(turn.get("cancelled")), item_order_key(turn)) for turn in turns]
 		incremental = not self.full_rebuild and self.hint_item is None and len(shown) >= len(self.rendered) and shown[:len(self.rendered)] == self.rendered
 		self.full_rebuild = False
 		canvas = self.canvas
@@ -834,14 +892,20 @@ class Pill:
 	def tick_body(self):
 		self.update_usage()
 		status = read_json(os.path.join(self.folder, "status.json"))
-		users = [{"role": "user", "utc": row.get("utc", ""), "text": row.get("text", "")} for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl"))]
+		users = []
+		occurrences = {}
+		for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl")):
+			value = row.get("utc", "")
+			utc = "" if value is None else str(value)
+			occurrences[utc] = occurrences.get(utc, 0) + 1
+			users.append({"role": "user", "utc": utc, "text": row.get("text", ""), "turnId": "%s#%d" % (utc, occurrences[utc])})
 		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
 		turns = [turn for turn in sorted(users + bots, key=lambda turn: turn["utc"]) if turn["utc"] > self.hidden_before]
-		items = sorted(turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before], key=lambda turn: turn["utc"])  # the cards plus a divider where each live chat started or ended
+		items = turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before]  # display projection preserves transcript rows and session chronology
 		if status.get("state") == "checking" and status.get("detail"):
-			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Setup: " + status["detail"]})
+			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Setup: " + status["detail"], "_status": True})
 		if status.get("state") in ("setup-problem", "worker-failed") and status.get("detail"):  # why the listener cannot work (missing model, worker or microphone)
-			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"]})
+			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"], "_status": True})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
 		cancelled = set(read_text(os.path.join(self.folder, "cancelled.txt")).split())  # sentences the person cancelled with the x
 		queued_count = 0
@@ -851,6 +915,9 @@ class Pill:
 			elif turn["role"] == "user" and handled and turn["utc"] > handled:
 				turn["queued"] = True
 				queued_count += 1
+		pickup_events = read_jsonl(os.path.join(self.folder, "picked-up.jsonl"))
+		items = order_items_for_display(items, pickup_events, self.frozen_order if self.page_end is not None else None)
+		self.display_items = items
 		live_text = read_text(os.path.join(self.folder, "live.txt"))
 
 		state = status.get("state", "no status")
@@ -903,7 +970,7 @@ class Pill:
 		self.mic_level.itemconfig(self.mic_level.bar, fill=GREEN if peak > 0.02 else MUTED)
 
 		at_bottom = self.canvas.yview()[1] >= 0.98  # follow new messages unless the user scrolled up
-		signature = (len(items), items[-1]["text"] if items else "", colour == GREEN, pending, working, queued_count)
+		signature = (len(items), items[-1]["text"] if items else "", item_order_signature(items), colour == GREEN, pending, working, queued_count)
 		if signature != self.signature:
 			self.signature = signature
 			self.rebuild(items, "Say something. I am listening." if colour == GREEN else "", pending)

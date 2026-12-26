@@ -172,7 +172,7 @@ if (-not $listenerAlive) {
 	if ($Clear) {  # nothing is deleted: the current conversation files are copied to archive\<time> before the listener empties them
 		$archive = Join-Path $data ('archive\' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
 		New-Item -ItemType Directory $archive -Force | Out-Null
-		foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt') { if (Test-Path (Join-Path $data $name)) { Copy-Item (Join-Path $data $name) $archive } }
+		foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt', 'picked-up.jsonl') { if (Test-Path (Join-Path $data $name)) { Copy-Item (Join-Path $data $name) $archive } }
 	}
 	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds --worker `"$($setup.worker)`" --model `"$($setup.model)`""
 	if (-not $Clear) { $arguments += ' --keep' }

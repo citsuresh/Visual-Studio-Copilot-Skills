@@ -18,6 +18,9 @@ try {
     $out = @(& $wait -NoWait -Folder $folder)
     Check 'cancelled sentence is not printed' (($out -join '|') -eq 'first|third')
     Check 'marker moved past the last sentence' (([IO.File]::ReadAllText((Join-Path $folder 'handled.txt')).Trim()) -eq '2026-01-01T00:00:03.000Z')
+    $pickupPath = Join-Path $folder 'picked-up.jsonl'
+    $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'only delivered turns enter pickup order with stable IDs' ($pickups.Count -eq 2 -and $pickups[0].turnId -eq '2026-01-01T00:00:01.000Z#1' -and $pickups[1].turnId -eq '2026-01-01T00:00:03.000Z#1' -and $pickups[0].order -eq 1 -and $pickups[1].order -eq 2)
 
     Add-Turn '2026-01-01T00:00:04.000Z' 'fourth cancelled'
     Add-Content -Path (Join-Path $folder 'cancelled.txt') -Value '2026-01-01T00:00:04.000Z'
@@ -34,6 +37,43 @@ try {
     $start = Get-Date
     $out = @(& $wait -TimeoutSeconds 2 -Folder $folder)
     Check 'waiting mode keeps waiting after a cancelled sentence' ($out.Count -eq 0 -and ((Get-Date) - $start).TotalSeconds -ge 1.5)
+
+    $retryUtc = '2026-01-02T00:00:01.000Z'
+    [IO.File]::WriteAllText((Join-Path $folder 'user_turns.jsonl'), '')
+    [IO.File]::WriteAllText((Join-Path $folder 'handled.txt'), '2026-01-02T00:00:00.000Z')
+    Add-Turn $retryUtc 'retry after ledger append'
+    $prior = [ordered]@{ turnId = $retryUtc + '#1'; turnUtc = $retryUtc; pickedUpUtc = '2026-01-02T00:00:02.000Z'; order = 7 }
+    [IO.File]::WriteAllText($pickupPath, ($prior | ConvertTo-Json -Compress) + "`n")
+    $out = @(& $wait -NoWait -Folder $folder)
+    $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'retry after append-before-marker reuses the existing event' ($out.Count -eq 1 -and $out[0] -eq 'retry after ledger append' -and $pickups.Count -eq 1 -and $pickups[0].turnId -eq $prior.turnId -and $pickups[0].order -eq 7 -and $pickups[0].pickedUpUtc -eq $prior.pickedUpUtc)
+    Check 'retry advances the handled marker only after ledger reconciliation' (([IO.File]::ReadAllText((Join-Path $folder 'handled.txt')).Trim()) -eq $retryUtc)
+    $out = @(& $wait -NoWait -Folder $folder)
+    $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'a completed retry is idempotent' ($out.Count -eq 0 -and $pickups.Count -eq 1)
+
+    $duplicateUtc = '2026-01-02T00:00:03.000Z'
+    Add-Turn $duplicateUtc 'duplicate one'
+    Add-Turn $duplicateUtc 'duplicate two'
+    $out = @(& $wait -NoWait -Folder $folder)
+    $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'duplicate UTC values receive stable distinct per-turn IDs' ($out.Count -eq 2 -and $pickups.Count -eq 3 -and $pickups[1].turnId -eq ($duplicateUtc + '#1') -and $pickups[2].turnId -eq ($duplicateUtc + '#2'))
+
+    $failedUtc = '2026-01-03T00:00:01.000Z'
+    [IO.File]::WriteAllText((Join-Path $folder 'user_turns.jsonl'), '')
+    [IO.File]::WriteAllText((Join-Path $folder 'handled.txt'), '2026-01-03T00:00:00.000Z')
+    [IO.File]::WriteAllText((Join-Path $folder 'acked.txt'), '2026-01-03T00:00:00.000Z')
+    Add-Turn $failedUtc 'ledger write failure'
+    [IO.File]::WriteAllText($pickupPath, ($prior | ConvertTo-Json -Compress) + "`n")
+    [IO.File]::SetAttributes($pickupPath, [IO.FileAttributes]::ReadOnly)
+    $failureText = ''
+    $out = @()
+    try { $out = @(& $wait -NoWait -Folder $folder -ErrorAction Stop) } catch { $failureText = $_.Exception.Message }
+    finally { [IO.File]::SetAttributes($pickupPath, [IO.FileAttributes]::Normal) }
+    Check 'pickup-ledger write failure is surfaced explicitly' ($failureText -like '*Failed to append pickup order*')
+    Check 'pickup-ledger write failure leaves handled marker unchanged' (([IO.File]::ReadAllText((Join-Path $folder 'handled.txt')).Trim()) -eq '2026-01-03T00:00:00.000Z')
+    Check 'pickup-ledger write failure leaves ack marker unchanged' (([IO.File]::ReadAllText((Join-Path $folder 'acked.txt')).Trim()) -eq '2026-01-03T00:00:00.000Z')
+    Check 'failed pickup is not delivered or partially recorded' ($out.Count -eq 0 -and @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json }).Count -eq 1)
 } finally {
     Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
 }

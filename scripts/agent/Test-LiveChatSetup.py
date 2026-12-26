@@ -91,14 +91,44 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(code, 5)
         self.assertIn("unsupported recording format", result["detail"])
 
+    def test_listener_clean_start_clears_pickup_ledger_but_keep_preserves_it(self):
+        output = self.root / "conversation"
+        output.mkdir()
+        ledger = output / "picked-up.jsonl"
+        ledger.write_text("previous pickup", encoding="utf-8")
+        model = self.root / "model"
+        model.mkdir()
+        worker = self.file(self.root / "worker.exe")
+        sound = types.ModuleType("sounddevice")
+        sound.default = types.SimpleNamespace(device=(0, 0))
+        sound.query_devices = mock.Mock(return_value={"name": "fixture microphone", "max_input_channels": 1})
+        sound.check_input_settings = mock.Mock()
+        sound.PortAudioError = RuntimeError
+
+        class UnavailableStream:
+            def __init__(self, **kwargs):
+                raise RuntimeError("intentional fixture stop")
+
+        sound.RawInputStream = UnavailableStream
+        kernel = types.SimpleNamespace(CreateMutexW=mock.Mock(return_value=1), GetLastError=mock.Mock(return_value=0))
+        windll = types.SimpleNamespace(kernel32=kernel)
+        with mock.patch.dict(sys.modules, {"sounddevice": sound}), mock.patch.object(listener.ctypes, "windll", windll):
+            with mock.patch.object(sys, "argv", ["live_transcribe.py", "--out", str(output), "--model", str(model), "--worker", str(worker)]):
+                self.assertEqual(listener.main(), 5)
+            self.assertEqual(ledger.read_text(encoding="utf-8"), "")
+            ledger.write_text("keep this pickup", encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["live_transcribe.py", "--out", str(output), "--model", str(model), "--worker", str(worker), "--keep"]):
+                self.assertEqual(listener.main(), 5)
+        self.assertEqual(ledger.read_text(encoding="utf-8"), "keep this pickup")
+
     def test_starter_setup_and_readiness_gates_with_mocked_processes(self):
         runner = self.file(self.root / "runner.ps1", RUNNER)
-        for scenario in ("missing", "speech-missing", "ready", "worker-failed", "timeout", "closed", "existing-stale", "check-only", "unknown-owner"):
+        for scenario in ("missing", "speech-missing", "ready", "clear", "worker-failed", "timeout", "closed", "existing-stale", "check-only", "unknown-owner"):
             with self.subTest(scenario=scenario):
                 fixture = self.root / scenario
                 fixture.mkdir()
                 result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-File", str(runner), "-Starter", str(options.scripts / "Start-LiveChat.ps1"), "-Fixture", str(fixture), "-Scenario", scenario], capture_output=True, text=True)
-                expected_code = 0 if scenario in ("ready", "check-only") else (3 if scenario == "unknown-owner" else 5)
+                expected_code = 0 if scenario in ("ready", "clear", "check-only") else (3 if scenario == "unknown-owner" else 5)
                 self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
                 events = (fixture / "events.txt").read_text(encoding="utf-8-sig").splitlines() if (fixture / "events.txt").exists() else []
                 data = fixture / "owner" / ".live-chat" / "test-chat"
@@ -111,10 +141,15 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(events, ["pill"])
                     self.assertEqual(json.loads((data / "status.json").read_text(encoding="utf-8-sig"))["state"], "setup-problem")
                     self.assertFalse((data / "sessions.jsonl").exists())
-                elif scenario == "ready":
+                elif scenario in ("ready", "clear"):
                     self.assertEqual(events[:3], ["pill", "listener", "acknowledger"])
                     self.assertIn("LIVE CHAT STARTED", result.stdout)
                     self.assertEqual(len((data / "sessions.jsonl").read_text().splitlines()), 1)
+                    if scenario == "clear":
+                        archives = list((data / "archive").iterdir())
+                        self.assertEqual(len(archives), 1)
+                        self.assertEqual((archives[0] / "picked-up.jsonl").read_text(encoding="utf-8"), "pickup fixture")
+                        self.assertNotIn("--keep", (fixture / "listener-args.txt").read_text(encoding="utf-8"))
                 elif scenario == "existing-stale":
                     self.assertEqual(events, ["pill"])
                     self.assertIn("existing listener state", result.stdout)
@@ -160,7 +195,8 @@ function Start-Process {
  Add-Content (Join-Path $Fixture 'events.txt') $stage
  if ($stage -eq 'pill') { $script:pillOpen = $true }
  if ($stage -eq 'listener') {
-  $state = if ($Scenario -eq 'ready' -or $Scenario -eq 'closed') { 'listening' } elseif ($Scenario -eq 'worker-failed') { 'worker-failed' } else { 'loading-model' }
+  [IO.File]::WriteAllText((Join-Path $Fixture 'listener-args.txt'), [string]$ArgumentList)
+  $state = if ($Scenario -in @('ready','clear','closed')) { 'listening' } elseif ($Scenario -eq 'worker-failed') { 'worker-failed' } else { 'loading-model' }
   $path = Join-Path $Fixture 'owner\.live-chat\test-chat\status.json'
   [IO.File]::WriteAllText($path, (@{ state = $state; pid = 24680; updatedUtc = [DateTime]::UtcNow.ToString('o'); detail = 'fixture worker detail' } | ConvertTo-Json))
   if ($Scenario -eq 'closed') { $script:pillOpen = $false }
@@ -172,11 +208,17 @@ function Start-Process {
   return $process
  }
 }
-$Clear = $false
+$Clear = $Scenario -eq 'clear'
 $Chat = 'test-chat'
 $MaxSeconds = 60
 $PauseSeconds = 2
 $Owner = Join-Path $Fixture 'owner'
+if ($Scenario -eq 'clear') {
+ $prior = Join-Path $Owner '.live-chat\test-chat'
+ New-Item -ItemType Directory $prior -Force | Out-Null
+ foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt') { [IO.File]::WriteAllText((Join-Path $prior $name), 'prior transcript') }
+ [IO.File]::WriteAllText((Join-Path $prior 'picked-up.jsonl'), 'pickup fixture')
+}
 $CheckOnly = $Scenario -eq 'check-only'
 $Worker = ''
 $Model = ''

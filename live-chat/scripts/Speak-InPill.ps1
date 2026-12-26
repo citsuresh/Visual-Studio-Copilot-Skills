@@ -17,6 +17,79 @@ $locked = $false
 $speaker = $null
 $interrupted = $false
 $closed = $false
+$attemptId = [guid]::NewGuid().ToString('N')
+$quoted = $Text.Replace("'", "''")
+$stdoutFile = Join-Path $Folder ("speaker-{0}.stdout.tmp" -f $attemptId)
+$stderrFile = Join-Path $Folder ("speaker-{0}.stderr.tmp" -f $attemptId)
+$childErrorFile = Join-Path $Folder ("speech-error-{0}.tmp" -f $attemptId)
+$childErrorPath = $childErrorFile.Replace("'", "''")
+$stdoutPath = $stdoutFile.Replace("'", "''")
+$stderrPath = $stderrFile.Replace("'", "''")
+function ConvertTo-SpeechDiagnostic {
+    param([string]$Value, [string]$ReplyText, [string]$QuotedReply)
+    if ($null -eq $Value) { return '' }
+    foreach ($candidate in @($ReplyText, $QuotedReply)) {
+        if (-not [string]::IsNullOrEmpty($candidate)) { $Value = $Value.Replace($candidate, '[reply text redacted]') }
+    }
+    $Value = [regex]::Replace($Value, '(?m)^.*\[Talk\]::Say\(.*$', '[speech invocation redacted]')
+    if ($Value.Length -gt 4000) { $Value = $Value.Substring(0, 4000) + ' [truncated]' }
+    return $Value.Trim()
+}
+function Read-SpeechCapture {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $reader = New-Object System.IO.StreamReader($Path, [Text.Encoding]::UTF8, $true)
+    try {
+        $buffer = New-Object 'char[]' 4096
+        $builder = New-Object System.Text.StringBuilder
+        while ($builder.Length -lt 4000) {
+            $count = [Math]::Min($buffer.Length, 4000 - $builder.Length)
+            $read = $reader.Read($buffer, 0, $count)
+            if ($read -le 0) { break }
+            [void]$builder.Append($buffer, 0, $read)
+        }
+        if ($reader.Peek() -ge 0) { return 'Captured text omitted: exceeds the diagnostic limit.' }
+        return $builder.ToString()
+    } finally { $reader.Dispose() }
+}
+function Get-SafeChildOutput {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $capture = Read-SpeechCapture -Path $Path
+    $length = (Get-Item -LiteralPath $Path).Length
+    if (-not $capture.StartsWith('#< CLIXML')) { return "Captured child output omitted ($length bytes)." }
+    $xmlText = $capture -replace '^#< CLIXML\r?\n', ''
+    try { [xml]$document = $xmlText } catch { return "Captured CLIXML omitted ($length bytes)." }
+    $messages = @()
+    foreach ($node in $document.SelectNodes("//*[local-name()='S' and @S='Error']")) {
+        $line = $node.InnerText.Trim()
+        if ($line -match '^(Missing .*|Unexpected token .*|The string is missing .*|The Try statement is missing .*|FullyQualifiedErrorId\s*:.*|CategoryInfo\s*:.*)$') {
+            $line = [regex]::Replace($line, "^Unexpected token '.*?' in", "Unexpected token '[token redacted]' in")
+            $messages += $line
+        }
+    }
+    if ($messages.Count -gt 0) { return ($messages -join '; ') }
+    return "Captured child error details omitted ($length bytes)."
+}
+function Write-SpeechFailure {
+    param([string]$Phase, [string]$Message, [string]$ExceptionType, [object]$ProcessId, [object]$ExitCode)
+    $childError = Read-SpeechCapture -Path $childErrorFile
+    $stdout = Get-SafeChildOutput -Path $stdoutFile
+    $stderr = Get-SafeChildOutput -Path $stderrFile
+    $record = [ordered]@{
+        utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        attempt = $attemptId
+        phase = $Phase
+        speakerPid = $ProcessId
+        exitCode = $ExitCode
+        exceptionType = $ExceptionType
+        message = (ConvertTo-SpeechDiagnostic -Value $Message -ReplyText $Text -QuotedReply $quoted)
+        childError = (ConvertTo-SpeechDiagnostic -Value $childError -ReplyText $Text -QuotedReply $quoted)
+        stdout = (ConvertTo-SpeechDiagnostic -Value $stdout -ReplyText $Text -QuotedReply $quoted)
+        stderr = (ConvertTo-SpeechDiagnostic -Value $stderr -ReplyText $Text -QuotedReply $quoted)
+    }
+    [IO.File]::AppendAllText((Join-Path $Folder 'speech-error.log'), ($record | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
+}
 try {
     try { $locked = $lock.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (-not $locked) { throw 'Live-chat speech is busy; no card or speech was created.' }
@@ -33,11 +106,16 @@ try {
         $speakingFile = (Join-Path $Folder 'speaking.json').Replace("'", "''")
         $closedFile = (Join-Path $Folder 'closed.flag').Replace("'", "''")
         $stopFile = (Join-Path $Folder 'stop.flag').Replace("'", "''")
-        $errorFile = (Join-Path $Folder 'speech-error.log').Replace("'", "''")
-        $quoted = $Text.Replace("'", "''")
-        $command = "try { if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; Add-Type -ReferencedAssemblies System.Speech -TypeDefinition (Get-Content -Raw '$talkSource'); if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; [Talk]::Say('$quoted', '$speakingFile') } catch { [IO.File]::WriteAllText('$errorFile', `$_.Exception.Message); exit 5 }"
+        $command = "& { `$ErrorActionPreference = 'Stop'; try { if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; Add-Type -ReferencedAssemblies System.Speech -TypeDefinition (Get-Content -Raw '$talkSource'); if ((Test-Path -LiteralPath '$closedFile') -or (Test-Path -LiteralPath '$stopFile')) { exit 3 }; [Talk]::Say('$quoted', '$speakingFile') } catch { [IO.File]::WriteAllText('$childErrorPath', `$_.Exception.Message); exit 5 } } 1> '$stdoutPath' 2> '$stderrPath'"
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-        $speaker = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -WindowStyle Hidden -PassThru
+        try {
+            # Child-owned capture avoids parent asynchronous pipe readers during forced shutdown.
+            $speaker = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -WindowStyle Hidden -PassThru
+        } catch {
+            $failure = $_
+            Write-SpeechFailure -Phase 'launch' -Message $failure.Exception.Message -ExceptionType $failure.Exception.GetType().FullName -ProcessId $null -ExitCode $null
+            throw $failure
+        }
         $null = $speaker.Handle
         Write-LiveChatProcessRecord -Folder $Folder -Role 'speaker' -Process $speaker
         [IO.File]::WriteAllText((Join-Path $Folder 'speaker.pid'), [string]$speaker.Id)
@@ -91,16 +169,27 @@ try {
     if (-not $interrupted -and -not $closed) {
         $speaker.WaitForExit()
         if ($speaker.ExitCode -eq 3) { $closed = $true }
-        elseif ($speaker.ExitCode -ne 0) { throw "Live-chat speech failed (exit $($speaker.ExitCode)); see speech-error.log in the conversation folder." }
+        elseif ($speaker.ExitCode -ne 0) {
+            Write-SpeechFailure -Phase 'child-exit' -Message 'Speaker child exited with a nonzero status.' -ExceptionType '' -ProcessId $speaker.Id -ExitCode $speaker.ExitCode
+            throw "Live-chat speech failed (exit $($speaker.ExitCode)); see speech-error.log in the conversation folder."
+        }
     }
 } finally {
-    if ($speaker) {
-        try { if (-not $speaker.HasExited) { $speaker.Kill(); $speaker.WaitForExit() } }
-        finally { $speaker.Dispose() }
-        foreach ($name in @('speaker.pid','speaker-process.json')) { $path = Join-Path $Folder $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
+    try {
+        if ($speaker) {
+            try {
+                if (-not $speaker.HasExited) { $speaker.Kill() }
+                if (-not $speaker.WaitForExit(5000)) { throw 'The owned speaker did not stop within five seconds; ownership records were preserved.' }
+            } finally { $speaker.Dispose() }
+            foreach ($name in @('speaker.pid','speaker-process.json')) { $path = Join-Path $Folder $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
+        }
+        foreach ($path in @($stdoutFile, $stderrFile, $childErrorFile)) {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        }
+    } finally {
+        try { if ($locked) { $lock.ReleaseMutex() } }
+        finally { $lock.Dispose() }
     }
-    if ($locked) { $lock.ReleaseMutex() }
-    $lock.Dispose()
 }
 if ($closed) { throw 'LIVE CHAT STOPPED: speech ended because the session was closed.' }
 if ($interrupted) {

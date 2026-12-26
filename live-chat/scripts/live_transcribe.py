@@ -255,6 +255,7 @@ def main():
 		atomic_write(live_path, "")
 		atomic_write(user_turns_path, "")
 		atomic_write(os.path.join(args.out, "assistant_turns.jsonl"), "")
+		atomic_write(os.path.join(args.out, "picked-up.jsonl"), "")
 
 	history = []
 	state = {"state": "starting", "pid": os.getpid(), "startedUtc": utc_now(), "updatedUtc": utc_now(),

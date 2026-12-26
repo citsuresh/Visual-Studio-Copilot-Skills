@@ -4,6 +4,12 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
+2026-12-26: Applied the approved corrected live-chat v8 pickup/diagnostic patch; applied source matched the reviewed patch. Draft/probe artifacts were removed and pre-existing generated instructions preserved. Installed copies remain unchanged; the user approved commit and push, not installation.
+- Diagnostic captures exceeding the limit are omitted, not truncated before reply redaction. The speaker owns capture streams; termination waits are bounded and the speech mutex is released even on cleanup errors.
+- The original patched shutdown test timed out intermittently. Later runs exposed a twenty-second-startup/teardown distinction: the old fixture could fail its ten-second readiness check before tracking the owned speaker, then wait indefinitely during cleanup. The revised fixture tracks identity-checked children before refusing readiness, signals closure and bounds cleanup. This is not proof of every original timeout's cause.
+- Verification: draft passed 8 diagnostic/cleanup assertions, two complete 10-test shutdown runs, 4 pickup tests, 15 cancellation assertions and 6 setup tests. Applied source passed the 8 diagnostic assertions and all 10 shutdown tests again; full offline pre-commit runner passes all 23 suites with 0 FAIL and 2 existing WARN. Manual speech/window behavior remains untested; no real audio or installation was performed.
+- The previous portability/roadmap commits were pushed through 9a07737; older status notes below are historical. Pre-existing generated instructions remain excluded and untouched.
+
 2026-12-24: Portability changes are committed locally as 6effba0: install-skills v1, a bundled source resolver, graph-skill v31, new-machine README instructions and matching docs/index/tests. Installation and push are not approved; installed skills remain unchanged.
 - Added the requested near-term skill audit/controlled-compaction plan to ROADMAP: read-only inventory, approved one-skill batches, preserved safety invariants, temporary-copy diff review, focused/full validation and separately approved release actions. No audit, compaction or installation has been performed.
 - New source defaults to `%USERPROFILE%\.copilot\toolkits\Visual-Studio-Copilot-Skills`; valid recorded developer clones/forks are reused, never silently moved. Missing/stale discovery is read-only, conflicts are explicit, and `-Clone` requires prior setup permission.
@@ -19,7 +25,7 @@ Live-chat v6 is committed and pushed as f52655e, together with shutdown commit 5
 - Applied-source verification: 26 reader tests, 28 usage tests, 31 selection assertions and the event filtering test pass. Full pre-commit runner: 21 suites pass, 0 FAIL and 2 existing WARN. Reader tests still emit existing unclosed-stream ResourceWarnings. Regenerated index is UpToDate; related changes remain together in v6. Temporary draft/review files cleaned up after application.
 - The unused VSIX prototype is preserved only in two local stashes: source 5f53110 and build artifacts 4c6f6f7. No prototype files remain in the working tree. Roadmap plans and generated instructions are excluded from the new commit; no further push, installation or live-chat restart is approved.
 - The user confirmed the blue centered Current usage row and smooth updates in the December 23 source preview. UIA follows the displayed chat, not a verified chat GUID. Manual last-seen disappearance/recovery remains pending.
-- Remaining enhancements: pickup ordering, UI cursor instructions, always-on-top, user-speech idle timeout, copying and dynamic mute menus. Runtime scripts cannot guarantee agent-turn continuity.
+- Remaining enhancements: UI cursor instructions, always-on-top, user-speech idle timeout, copying and dynamic mute menus. Runtime scripts cannot guarantee agent-turn continuity.
 
 2026-12-21: Separate routine and full offline test selection; prior UI-map wiring was committed/pushed as 027593c, with installation and Bootstrap verified.
 - Added `Check-Repo.ps1 -RunRoutineTests`: 17 product/safety suites passed; Test-CheckRepo and Test-SkillUnbumpedWarning are reported as skipped, not deleted. Existing `-RunTests` retains the full 19-suite pre-commit check. Run special suites when checker/index/hooks change; both modes exclude live navigation.

@@ -182,11 +182,15 @@ try {
         $null = $parent.Handle
         $children.Add($parent)
         $startedPath = Join-Path $folder 'speaking.json.started'
-        $deadline = [DateTime]::UtcNow.AddSeconds(10)
+        $deadline = [DateTime]::UtcNow.AddSeconds(20)
         while (-not (Test-Path -LiteralPath $startedPath) -and [DateTime]::UtcNow -lt $deadline -and -not $parent.HasExited) { Start-Sleep -Milliseconds 100 }
-        if (-not (Test-Path -LiteralPath $startedPath)) { throw 'The non-speaking speech fixture did not start.' }
         $speechChild = Get-LiveChatOwnedProcess -Folder $folder -Role 'speaker'
-        $children.Add($speechChild)
+        if ($speechChild) { $children.Add($speechChild) }
+        if (-not (Test-Path -LiteralPath $startedPath)) {
+            $details = Get-Content -LiteralPath (Join-Path $Fixture 'simulated-speech-error.log') -Raw -ErrorAction SilentlyContinue
+            throw "The non-speaking speech fixture did not start within twenty seconds. $details"
+        }
+        if (-not $speechChild) { throw 'The started non-speaking fixture has no owned speaker process.' }
         [IO.File]::WriteAllText((Join-Path $folder 'closed.flag'), 'closed')
         & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner -Data $folder | Out-Null
         $parentStopped = $parent.WaitForExit(5000)
@@ -230,7 +234,14 @@ try {
     }
     Write-Output ('RESULT:' + ($result | ConvertTo-Json -Compress))
 } finally {
-    foreach ($process in $children) { try { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() } } finally { $process.Dispose() } }
+    [IO.File]::WriteAllText((Join-Path $folder 'closed.flag'), 'closed')
+    foreach ($process in $children) {
+        try {
+            if (-not $process.HasExited) { $process.Kill() }
+            if (-not $process.WaitForExit(5000)) { throw 'An owned non-speaking test process failed to stop within five seconds.' }
+        } finally { $process.Dispose() }
+    }
+    if ($Scenario -eq 'in-flight') { Stop-LiveChatOwnedProcess -Folder $folder -Role 'speaker' }
 }
 '''
 
