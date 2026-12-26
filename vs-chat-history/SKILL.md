@@ -1,15 +1,16 @@
 ---
 name: vs-chat-history
-description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "recall what we said in a live (spoken) chat", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI search and reading cover session-store.db and chats found only in session-state folders, while usage and statistics cover the database only; UI observations are separate. Chat text is confidential: show short excerpts only.'
+description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "recall what we said in a live (spoken) chat", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI reading, usage, statistics and file lists cover session-store.db and chats found only in session-state folders, while CLI rename covers the database only; UI observations are separate. Chat text is confidential: show short excerpts only.'
 ---
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 16`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 17`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v17 - Usage, statistics and file lists now include chats that exist only in `session-state` folders. Needs VsChatHistoryToolkit `VERSION` 4; context compaction and unattributed usage are shown separately, files come from edit tools only, and `events` keeps longer lists of large logs.
   - v16 - Finds and reads chats that newer Visual Studio builds no longer add to `session-store.db`. Needs VsChatHistoryToolkit `VERSION` 3, which also reads the `session-state` folders for `search`, `sessions`, `show`, `turns`, `checkpoints`, `events`, `rollup` and `doctor`; usage, statistics, `files` and CLI rename still cover the database only.
   - v15 - Explains how to recall a spoken (live chat) conversation: it is not stored as chat messages but as tool calls in the chat's raw event log, between `LIVE CHAT STARTED` and `LIVE CHAT ENDED` markers, so the skill now reads those tool calls and shows them as one dialogue. No command changed.
   - v14 - Supports Visual Studio chat history schema 10 (schema 8 still works). Needs the
@@ -160,7 +161,7 @@ Run this **once**, the first time this skill is used in a session, not on every 
 
 Output is JSON on stdout (use it; add `--text` only when showing output to a person). Property
 names are `snake_case`. Every success has `ok`, `command`, `coverage` and `truncated`; `source`
-(`db`, `folder` or `both`), `warning` and `unindexed_chats` appear when they apply.
+(`db`, `folder` or `both`) and `warning` appear when they apply.
 
 | Command | Use it for | Key output |
 | --- | --- | --- |
@@ -175,7 +176,7 @@ names are `snake_case`. Every success has `ok`, `command`, `coverage` and `trunc
 | `chathistory usage-top [--from DATE] [--to DATE] [--by requests\|tokens\|aiu\|credits] [--limit N]` | rank chats by usage in a period (default by `nano_aiu`) | `sessions[]`: `session_id`, `title`, `requests`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `nano_aiu`, `last_at` |
 | `chathistory schema` | metadata-only schema diagnostic; works even when other commands fail with `schema_mismatch` (reads no chats, titles or messages) | `schema_version`, `user_version`, `tables[]` with `columns[]` (`name`, `type`, `not_null`, `primary_key`) |
 | `chathistory doctor` | read-only health report of the store (deletes nothing) | row and folder counts, rows without a folder, folders without a row, chats without turns or usage, the 10 largest event logs; counts are omitted (and `truncated` set) when the folder listing fails |
-| `chathistory events <id>` | what happened inside one chat, from its event log (never prints message text, tool arguments or paths) | `scan` (`complete`), `event_counts[]`, `tools[]`, `permission_kinds[]`, `skills[]`, `aborts`, `subagents_started`, `compaction_count`, `compactions[]` (prompt size before and after, trigger, limit), `shutdowns[]` (premium requests, `nano_aiu`, lines changed, context breakdown, per-model requests and cost) |
+| `chathistory events <id>` | what happened inside one chat, from its event log (never prints message text, tool arguments or paths) | `scan` (`complete`), `event_counts[]`, `tools[]`, `permission_kinds[]`, `skills[]`, `aborts`, `subagents_started`, `compaction_count`, `compactions[]` (prompt size before and after, trigger, limit), `shutdowns[]` (newest 10 of `shutdown_count`, cumulative values: premium requests, `nano_aiu`, lines changed, context breakdown, per-model requests and cost), `note` (what was cut) |
 | `chathistory rollup [--from DATE] [--to DATE] [--limit N]` | `events` combined across the most recent chats (default 20, max 100), read-only, 60 s and 512 MiB budget; limits apply when each scan starts | `chats_considered`, `chats_scanned`, `chats_skipped`, `chats_without_log`, `chats_with_incomplete_scan`, `chats_without_shutdown`, `event_counts[]`, `tools[]`, `skills[]`, `permission_kinds[]`, `aborts`, `subagents_started`, `compactions` (`count`, `by_trigger[]`, medians and max prompt size, median tokens removed), `shutdown_totals`, `top_chats_by_compactions[]` |
 | `chathistory activity [--from DATE] [--to DATE] [--limit N]` | turns, chats, requests and `nano_aiu` per day (UTC), newest first | `days[]` |
 | `chathistory stats` | counts, and usage over all chats | `total_sessions`, `total_turns`, `by_repository[]`, `by_cwd[]`, `by_month[]`, `usage` (`sessions_with_usage`, `total`, `by_model[]`, `by_month[]`) |
@@ -231,6 +232,11 @@ How to read results:
   as complete and never treat a missing counter as 0. In `usage-breakdown`, `input_tokens` or
   `output_tokens` is absent when no request has it: say "unavailable". Requests without a turn
   index are in the totals but not in per-turn rows (`truncated` is true and `note` says how many).
+- **Compaction and unattributed usage.** Totals from session logs can include `compaction` (context
+  compaction) and `unattributed` (usage the log's cumulative totals hold but no request record
+  explains, for example the older part of a resumed chat). Both are already in the totals: report
+  them separately when present and never assign them to a turn, day or model row. `credits` cover
+  request records only. With `--from/--to`, unattributed usage is shown but not added, because it has no date.
 - **`cwd` can be a parent folder**, not the repository root; prefer `repository` and `branch`.
 
 ## Chats missing from the database
@@ -244,9 +250,10 @@ Newer Visual Studio builds may leave new chats out of `session-store.db`. The CL
   means older chats were not searched (time or hit limit): raise `--limit` or narrow the words before
   concluding that nothing exists.
 - `assistant_response` is the last reply of the turn; subagent messages are not returned or searched.
-- `usage`, `usage-turns`, `usage-top`, `usage-breakdown`, `activity`, `stats`, `files` and CLI
-  `rename` need a database row. When `unindexed_chats` is greater than 0, say that the figures leave
-  those chats out; never present them as covering all chats.
+- `usage`, `usage-turns`, `usage-top`, `usage-breakdown`, `activity`, `stats` and `files` include
+  them too, read from the logs. Their `files` list holds paths of edit tool calls only (not shell
+  changes). If `warning` says a log was not read completely, say the figures may be low.
+- Only CLI `rename` and `undo-rename` need a database row.
 
 ## Typical workflows
 
@@ -271,7 +278,7 @@ recorded, so reads, and changes made outside the chat, are not.
 is false the log was only partly read (`truncated` is set): say so. Use it for "how often did it
 compact", "what did it spend premium requests on", "which tools or skills did it use".
 
-**Trends across chats (which tools or skills, how often chats compact).** `rollup --from <date>`. If `truncated` is true some chats were skipped or only partly read (budget, unreadable log, long compaction lists): say so, and narrow the date range or `--limit`. `by_trigger` and the medians cover only the first 25 compactions of each chat. `chats_without_shutdown` is not a crash count: the cause is not established (the session may still be open, or it ended without writing one), so do not call those chats crashed.
+**Trends across chats (which tools or skills, how often chats compact).** `rollup --from <date>`. If `truncated` is true some chats were skipped or only partly read (budget, unreadable log, long compaction lists): say so, and narrow the date range or `--limit`. `by_trigger` and the medians cover only the newest 25 compactions of each chat. `chats_without_shutdown` is not a crash count: the cause is not established (the session may still be open, or it ended without writing one), so do not call those chats crashed.
 
 **How big or costly was a chat.** `show <id>` for `turn_count`, then `usage <id>` for requests and
 tokens (`peak_input_tokens` and `last_input_tokens` are the chat's real context size, from main-chat
@@ -527,7 +534,7 @@ restart rules do not apply automatically to a native UI rename.
 | --- | --- | --- |
 | 0 | | success |
 | 1 | `usage` | bad arguments or nothing searchable (only punctuation); fix the call |
-| 2 | `not_found` | no such chat, a command that needs a database row and there is none, a missing session folder or `workspace.yaml` (rename and undo), or nothing to undo; re-check the id with `sessions`/`search` |
+| 2 | `not_found` | no such chat, a rename of a chat that has no database row, a missing session folder or `workspace.yaml` (rename and undo), or nothing to undo; re-check the id with `sessions`/`search` |
 | 3 | `store_unavailable`, `schema_mismatch` | reading failed: database missing or cannot be opened, a history schema other than 8 or 10 (run `chathistory schema` for metadata only, and tell the user a newer toolkit is needed), or an unexpected `schema_version` table (zero or several rows, or a NULL version); report the message to the user, do not work around it |
 | 4 | `refused` | session looks active or recently used, a safety check failed, or undo target changed; report, do not use `--force` on your own |
 | 5 | `write_failed` | rename or undo could not be applied (for example the database write lock, the undo log or the file replace failed); the message says what state was left (usually nothing changed); report it |
@@ -539,10 +546,9 @@ go to stderr as `error (<code>): <message>`.
 
 ## Limitations
 
-- Chats found only in `session-state` folders have no usage, credits or files data, and some chats
-  listed in Visual Studio may be in neither place.
+- Some chats listed in Visual Studio may be in neither the database nor a `session-state` folder.
 - Search is word-based; it is not a substring or regular-expression search.
-- Usage covers only chats that have rows in `assistant_usage_events`; it cannot say what a reply
+- Usage covers only what the database rows or session logs record; it cannot say what a reply
   "cost" in the chat window's credits, and it has no per-message token count (one row is one model
   request, several of which can serve one reply).
 - Large or recently written chats can be slow to `show` (the event log is scanned for the solution).

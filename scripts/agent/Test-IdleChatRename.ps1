@@ -10,12 +10,16 @@ Skill containing the independent launch recipe, tested with a mocked process lau
 #>
 [CmdletBinding()]
 param(
-    [string]$ScriptPath = (Join-Path $PSScriptRoot '..\..\vs-chat-history\scripts\Invoke-IdleChatRename.ps1'),
-    [string]$EntryPointPath = (Join-Path $PSScriptRoot 'Invoke-IdleChatRename.ps1'),
-    [string]$SkillPath = (Join-Path $PSScriptRoot '..\..\vs-chat-history\SKILL.md')
+    [string]$ScriptPath,
+    [string]$EntryPointPath,
+    [string]$SkillPath
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
+# $PSScriptRoot is empty in param defaults under Windows PowerShell -File.
+if (-not $ScriptPath) { $ScriptPath = Join-Path $PSScriptRoot '..\..\vs-chat-history\scripts\Invoke-IdleChatRename.ps1' }
+if (-not $EntryPointPath) { $EntryPointPath = Join-Path $PSScriptRoot 'Invoke-IdleChatRename.ps1' }
+if (-not $SkillPath) { $SkillPath = Join-Path $PSScriptRoot '..\..\vs-chat-history\SKILL.md' }
 $tokens = $null
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($ScriptPath, [ref]$tokens, [ref]$errors)

@@ -867,3 +867,13 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** vs-chat-history keeps using only the `chathistory` CLI; the toolkit (`VERSION` 3) reads `session-state` folders for chats missing from `session-store.db`. Live chat recall stays the one direct log read.
 - **Rationale:** One capped, tested reader keeps the confidentiality limits in one place. Usage and credits stay database-only because the log figures have not been verified against the chat footer.
 - **Details:** VsChatHistoryToolkit `docs/DESIGN_DECISIONS.md` and `docs/CLI_CONTRACT.md`.
+
+## 2026-12-26 - Usage of session-state-only chats is reported from their logs (vs-chat-history v17)
+
+- **Decision:** With toolkit `VERSION` 4, usage, statistics and files include chats recorded only in logs. This reverses the database-only rule for usage above. The skill reports compaction and unattributed usage separately.
+- **Rationale:** Log figures matched the database and an independent count of the logs. Their relation to the chat footer is still unverified, and the skill does not convert `nano_aiu` to credits.
+
+## 2026-12-26 - Chat history is a diagnostic read for agent-orchestrator, not the default fallback (v54)
+
+- **Decision:** The mailbox stays first and the UI watcher and transcript stay the normal fallback. `Get-AgentHistoryStatus.ps1` is for a silent or unreadable agent.
+- **Rationale:** In one measured live run the history gave the same reply, saw completion within 2 s of the watcher and was not smaller than the watcher plus the last two messages. It does show which tool is running. The log format is internal to Visual Studio.

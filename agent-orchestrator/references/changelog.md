@@ -3,6 +3,7 @@
 One entry per version bump, never delete earlier entries. The version number in SKILL.md (CURRENT_SKILL_VERSION) must have an entry here:
 its first sentence becomes whatsNew in skills-index.json. Entries are found by number, so their order does not matter; add new ones at the top.
 
+- v54 - A new Get-AgentHistoryStatus.ps1 reads a short agent status and last reply from the chat history, to see what a silent or unreadable agent is doing. The skill also says to choose the mailbox before the first message and to recheck repository state right before the final report.
 - v53 - A bare decimal -Hwnd (for example 40768834) is now accepted by every script instead of being read as hex and reported as a missing window. SKILL.md also notes that window titles follow the open document, that a card cannot be answered with free text by the select script, that the watchers have no -Once, and two provisional single-sighting quirks.
 - v52 - An agent that stopped itself after two timeouts in a row is no longer waited for or steered, so a send goes out at once. The skill text outside the mailbox sections now says agent instead of worker.
 - v51 - Fixes -WaitReply after an answer: the agent's result was mislabelled as an earlier result. The result refers to the original instruction, so only a sent instruction now filters on its own id.
