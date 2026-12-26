@@ -42,8 +42,8 @@
       "whatsNew": "Makes the shared guarded input and finally-cleanup lifecycle explicit for navigation."
     },
     "vs-chat-history": {
-      "version": 15,
-      "whatsNew": "Explains how to recall a spoken (live chat) conversation: it is not stored as chat messages but as tool calls in the chat's raw event log, between LIVE CHAT STARTED and LIVE CHAT ENDED markers, so the skill now reads those tool calls..."
+      "version": 16,
+      "whatsNew": "Finds and reads chats that newer Visual Studio builds no longer add to session-store.db."
     },
     "vs-copilot-chat-voice": {
       "version": 1,

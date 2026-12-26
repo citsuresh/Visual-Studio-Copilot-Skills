@@ -861,3 +861,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Limits:** `Restored` verifies foreground/focus, not the separate pointer result. The cursor-session helper distinguishes kinds, not process creation identities; callers must not infer ownership from an existing same-kind indicator or clear another run's session. Missing/blocked protection is reported, never silently replaced with unguarded input.
 - **Rationale:** A separate navigation cursor or changes to unrelated live-chat UI actions would duplicate existing mechanisms. Instruction clarification preserves helper behavior and user-input-wins safeguards; runtime ownership redesign is outside this batch.
 - **Validation boundary:** Offline repository checks only. These do not establish fresh-chat adherence, visible indicator behavior or live focus restoration. Installation, live testing, commit and push require separate approval.
+
+## 2026-12-26 - Chat history outside the database is read by the toolkit, not by the skill
+
+- **Decision:** vs-chat-history keeps using only the `chathistory` CLI; the toolkit (`VERSION` 3) reads `session-state` folders for chats missing from `session-store.db`. Live chat recall stays the one direct log read.
+- **Rationale:** One capped, tested reader keeps the confidentiality limits in one place. Usage and credits stay database-only because the log figures have not been verified against the chat footer.
+- **Details:** VsChatHistoryToolkit `docs/DESIGN_DECISIONS.md` and `docs/CLI_CONTRACT.md`.

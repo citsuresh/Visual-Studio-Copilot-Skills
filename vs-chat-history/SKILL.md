@@ -1,15 +1,16 @@
 ---
 name: vs-chat-history
-description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "recall what we said in a live (spoken) chat", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI history coverage is session-store.db only; UI observations are separate. Chat text is confidential: show short excerpts only.'
+description: 'Search and read local Visual Studio Copilot Chat history through the chathistory CLI (VsChatHistoryToolkit), and rename chats only when the user asks. Use for: "what did we decide about X in an earlier chat", "find the chat where I worked on Y", "recall what we said in a live (spoken) chat", "which solution was that chat in", "how many chats do I have", or "rename this chat". Rename this responding chat through the bundled independent idle-handoff script, not during generation; other idle chats can use the native UI directly. CLI search and reading cover session-store.db and chats found only in session-state folders, while usage and statistics cover the database only; UI observations are separate. Chat text is confidential: show short excerpts only.'
 ---
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 15`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 16`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v16 - Finds and reads chats that newer Visual Studio builds no longer add to `session-store.db`. Needs VsChatHistoryToolkit `VERSION` 3, which also reads the `session-state` folders for `search`, `sessions`, `show`, `turns`, `checkpoints`, `events`, `rollup` and `doctor`; usage, statistics, `files` and CLI rename still cover the database only.
   - v15 - Explains how to recall a spoken (live chat) conversation: it is not stored as chat messages but as tool calls in the chat's raw event log, between `LIVE CHAT STARTED` and `LIVE CHAT ENDED` markers, so the skill now reads those tool calls and shows them as one dialogue. No command changed.
   - v14 - Supports Visual Studio chat history schema 10 (schema 8 still works). Needs the
     VsChatHistoryToolkit build that adds schema 10; other schema versions still stop with
@@ -73,16 +74,18 @@ reads and stored-session renaming remain separate workflows.
   wording. Prefer a summary in your own words with the session id so the user can look it up.
 - **Never read or copy the store yourself.** Do not open `session-store.db` with another tool, do
   not copy it, do not read `events.jsonl` or `workspace.yaml` directly, and do not run SQL. Use
-  only the supported CLI commands below for store access. Every command except `rename` and `undo-rename` opens the database
+  only the supported CLI commands below for store access; the CLI reads the session-state folders for you.
+  The one exception is recalling a spoken conversation (see Typical workflows). Every command except `rename` and `undo-rename` opens the database
   read-only. Every answer is capped; in a `rename` or `undo-rename` result every shown value
   (`old_title`, `new_title` and the name line, `user_named` line and summary in `before` and
   `after`) is cut to 200 characters and `truncated` is then true. Still report only the status,
   the titles and any warning, not the whole result.
 - **Never write chat text into files, commits, PR descriptions or notes** unless the user asks.
   Redact credentials, tokens, account numbers and personal data if they show up in an excerpt.
-- **State the coverage.** Every CLI result has `"coverage": "session-store.db only"`. The chat pane can
-  list more chats than the database holds, so "not found" means "not in session-store.db".
-  Native UI observations cover only the verified Visual Studio window; do not describe them as
+- **State the coverage.** Every CLI result has `coverage`: `session-store.db only`, or
+  `session-store.db and session-state folders` when folder data contributed. "Not found" means not found
+  in what that command reads (see Chats missing from the database); the chat pane can still list others.
+  Pass on any `warning`. Native UI observations cover only the verified Visual Studio window; do not describe them as
   CLI database results or assume a session missing from the database cannot appear in the UI.
 - **Writes require a rename request.** Native UI renaming and CLI `rename`/`undo-rename` are
   allowed only when the user asks (see Renaming). Among CLI commands, only those two write:
@@ -156,7 +159,8 @@ Run this **once**, the first time this skill is used in a session, not on every 
 ## Commands
 
 Output is JSON on stdout (use it; add `--text` only when showing output to a person). Property
-names are `snake_case`. Every success has `ok`, `command`, `coverage` and `truncated`.
+names are `snake_case`. Every success has `ok`, `command`, `coverage` and `truncated`; `source`
+(`db`, `folder` or `both`), `warning` and `unindexed_chats` appear when they apply.
 
 | Command | Use it for | Key output |
 | --- | --- | --- |
@@ -229,6 +233,21 @@ How to read results:
   index are in the totals but not in per-turn rows (`truncated` is true and `note` says how many).
 - **`cwd` can be a parent folder**, not the repository root; prefer `repository` and `branch`.
 
+## Chats missing from the database
+
+Newer Visual Studio builds may leave new chats out of `session-store.db`. The CLI then reads them from
+`session-state` folders:
+
+- `search`, `sessions`, `show`, `turns`, `checkpoints`, `events`, `rollup` and `doctor` include them.
+  `doctor` reports `unindexed_chats`, the number with no database row.
+- Folder search looks for all words in one message or checkpoint, newest chats first. `chats_skipped`
+  means older chats were not searched (time or hit limit): raise `--limit` or narrow the words before
+  concluding that nothing exists.
+- `assistant_response` is the last reply of the turn; subagent messages are not returned or searched.
+- `usage`, `usage-turns`, `usage-top`, `usage-breakdown`, `activity`, `stats`, `files` and CLI
+  `rename` need a database row. When `unindexed_chats` is greater than 0, say that the figures leave
+  those chats out; never present them as covering all chats.
+
 ## Typical workflows
 
 **Find an earlier discussion.** (1) `search` with 2 to 4 distinctive words. (2) For the best few
@@ -259,9 +278,12 @@ tokens (`peak_input_tokens` and `last_input_tokens` are the chat's real context 
 requests only); add `--by-turn` to find the expensive turns (at most 100 turns; `truncated` says more). To
 rank chats by cost use `usage-top --from <date>` (then `usage <id>` on the top few). For all chats together use the `usage` section of `stats` (by model and month).
 
-**Recall a spoken (live chat) conversation.** The `live-chat` skill runs a spoken conversation next to the chat, and it is not stored as chat messages: the person's sentences are the output of `Wait-UserTurn.ps1` tool calls and the agent's spoken replies are the `-Text` argument of `Speak-InPill.ps1` tool calls, each with a timestamp, inside the chat's raw event log (`%LOCALAPPDATA%\Microsoft\VisualStudio\CopilotCli\session-state\<session_id>\events.jsonl`, updated live and often over 100 MB: never read it whole; filter by time or text). The `session-store.db` commands lag behind that log and may not index tool results, so `search` can miss them. To find and read one: (1) look for the markers the agent wrote in its replies, `LIVE CHAT STARTED id=<id> utc=<time>` and `LIVE CHAT ENDED id=<id> from <time> to <time>` (`search "LIVE CHAT STARTED"`, or search the log text), which give the time window; (2) in that window take the `tool.execution_start` events that run `Speak-InPill.ps1` (the text after `-Text` is the agent's reply) and the `tool.execution_complete` events of the `Wait-UserTurn.ps1` calls (each output line is one sentence of the person), inspecting the event's field names first, since only the names, not their contents, are described here; (3) present them in time order as a plain dialogue, noting other main-chat tool calls made meanwhile only when they matter, because the main chat keeps working in parallel while the conversation runs. The repo's `.live-chat\user_turns.jsonl`, `assistant_turns.jsonl` and `sessions.jsonl` are a copy of the same conversation (line = `{"utc","text"}`) and a fallback. Quote only short excerpts; spoken conversations are as confidential as chat text.
+**Recall a spoken (live chat) conversation.** The `live-chat` skill runs a spoken conversation next to the chat, and it is not stored as chat messages: the person's sentences are the output of `Wait-UserTurn.ps1` tool calls and the agent's spoken replies are the `-Text` argument of `Speak-InPill.ps1` tool calls, each with a timestamp, inside the chat's raw event log (`%LOCALAPPDATA%\Microsoft\VisualStudio\CopilotCli\session-state\<session_id>\events.jsonl`, updated live and often over 100 MB: never read it whole; filter by time or text). The CLI does not return tool results and `session-store.db` lags behind that log or omits the chat, so `search` can miss them. To find and read one: (1) look for the markers the agent wrote in its replies, `LIVE CHAT STARTED id=<id> utc=<time>` and `LIVE CHAT ENDED id=<id> from <time> to <time>` (`search "LIVE CHAT STARTED"`, or search the log text), which give the time window; (2) in that window take the `tool.execution_start` events that run `Speak-InPill.ps1` (the text after `-Text` is the agent's reply) and the `tool.execution_complete` events of the `Wait-UserTurn.ps1` calls (each output line is one sentence of the person), inspecting the event's field names first, since only the names, not their contents, are described here; (3) present them in time order as a plain dialogue, noting other main-chat tool calls made meanwhile only when they matter, because the main chat keeps working in parallel while the conversation runs. The repo's `.live-chat\user_turns.jsonl`, `assistant_turns.jsonl` and `sessions.jsonl` are a copy of the same conversation (line = `{"utc","text"}`) and a fallback. Quote only short excerpts; spoken conversations are as confidential as chat text.
 
 ## Renaming (writes; only when the user asks)
+
+CLI `rename` and `undo-rename` work only for chats that have a database row; for other chats they return
+`not_found`, so use the native UI route.
 
 ### Choose the route by generation state, not the "Active session" label
 
@@ -505,7 +527,7 @@ restart rules do not apply automatically to a native UI rename.
 | --- | --- | --- |
 | 0 | | success |
 | 1 | `usage` | bad arguments or nothing searchable (only punctuation); fix the call |
-| 2 | `not_found` | no such session row, a missing session folder or `workspace.yaml` (rename and undo), or nothing to undo; re-check the id with `sessions`/`search` |
+| 2 | `not_found` | no such chat, a command that needs a database row and there is none, a missing session folder or `workspace.yaml` (rename and undo), or nothing to undo; re-check the id with `sessions`/`search` |
 | 3 | `store_unavailable`, `schema_mismatch` | reading failed: database missing or cannot be opened, a history schema other than 8 or 10 (run `chathistory schema` for metadata only, and tell the user a newer toolkit is needed), or an unexpected `schema_version` table (zero or several rows, or a NULL version); report the message to the user, do not work around it |
 | 4 | `refused` | session looks active or recently used, a safety check failed, or undo target changed; report, do not use `--force` on your own |
 | 5 | `write_failed` | rename or undo could not be applied (for example the database write lock, the undo log or the file replace failed); the message says what state was left (usually nothing changed); report it |
@@ -517,7 +539,8 @@ go to stderr as `error (<code>): <message>`.
 
 ## Limitations
 
-- Coverage is `session-store.db` only. Some chats listed in Visual Studio are not in it.
+- Chats found only in `session-state` folders have no usage, credits or files data, and some chats
+  listed in Visual Studio may be in neither place.
 - Search is word-based; it is not a substring or regular-expression search.
 - Usage covers only chats that have rows in `assistant_usage_events`; it cannot say what a reply
   "cost" in the chat window's credits, and it has no per-message token count (one row is one model
