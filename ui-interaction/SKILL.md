@@ -5,13 +5,15 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 32`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 33`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v33 - Clarifies guarded input cleanup and separate indicator, focus and pointer restoration.
+    Reuses existing helpers and documents kind-only cursor-session ownership limits.
   - v32 - Adds a conditional UI-map learn/reuse lifecycle for navigation callers.
     Plan once per applicable run, verify live destinations, and persist observed results at
     the run boundary without changing executor guards or adding a per-action runtime hook.
@@ -392,6 +394,41 @@ already use them. Real input is read with `GetLastInputInfo`; no keyboard hook i
   a mouse button or modifier is held. The result says whether the hand-back was verified.
 - Never use `BlockInput` (it needs elevation and can lock the person out if the script dies) or a low-level
   keyboard hook (security tools treat it as a keylogger).
+
+### Guarded input and cleanup lifecycle
+
+The red-dot example above only restores the cursor scheme; it does not restore pointer position
+or focus, wait for a quiet user, or acquire the input lock. Apply this lifecycle to agent-driven
+clicks, typing and foreground changes, including the older `Invoke-ScreenClick` fallback:
+
+1. Resolve the shared helper and authorized target before input. Do read-only inspection first;
+   do not take the foreground for source reading, planning or unrelated work. If helpers are
+   missing or blocked, report the unavailable protection and use only the documented
+   script-blocked path whose safety preconditions can be established; otherwise ask and stop input.
+2. Acquire `Enter-AgentUiLock`, then require a successful `Wait-AgentUserQuiet` result before
+   activation or input. A refusal means no input; do not bypass the guards or overwrite a draft.
+3. Save `Save-AgentUserFocus` before the first foreground change and record the input stamp and
+   pointer position before enabling red. Check meaningful user input and held buttons/modifiers
+   before every activation/input step, including the first; check target foreground after taking
+   it and before further input. Stop on interruption; update the stamp and pointer baseline
+   immediately after each own input action.
+4. Keep read-back verification, but release foreground promptly after the last input step.
+   In nested `finally` blocks, attempt `Restore-AgentUserFocus` using the saved context, latest
+   own stamp/point and held target handle only when those were established; restore the indicator
+   and release the input lock even if another cleanup step fails. Preserve the helper's
+   user-input-wins decisions.
+5. Report focus and pointer outcomes separately: `Restored` covers foreground/focus, not pointer
+   restoration. Check `Pointer` before claiming the pointer returned; a deliberate user-input
+   refusal is not permission to force restoration. Surface unverified restoration or cleanup errors.
+6. For a multi-step live run, stop only its owned session indicator in `finally`, including
+   failure and before any reply waiting for the user. Do not hold foreground through debugger
+   waits or map persistence. An indicator alone does not lock input or prove ownership.
+
+The script's session check/stop is kind-based, not PID-plus-creation-time ownership. An existing
+same-kind session is not evidence that this run owns it: do not start over it or stop it unless
+continuing an explicitly owned outer run. Leave another kind's session intact. Do not use the
+unqualified Stop or `-Restore` to clear another run's indicator. No new ownership mechanism is
+introduced here; ambiguous ownership must be reported rather than assumed.
 
 ### Script-blocked environments and focus handback
 

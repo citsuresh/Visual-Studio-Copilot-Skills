@@ -854,3 +854,10 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Problem:** Windows remembers a per-app (`powershell.exe`) audio mute after the process exits. Live chat only called `SetMute` while the pill was or had just been muted, so a reply that ended muted left later replies and read-aloud silent.
 - **Decision:** Apply the pill's mute state to every reply together with the volume. A muted child unmutes itself after speaking; closure and barge-in unmute before the speaker is stopped. This overrides a manual Volume mixer mute of Windows PowerShell; the pill's speaker button is the supported mute.
 - **Evidence:** Reproduced live with v8 (mute during a reply, unmute, next reply silent). The draft restored audio, and after a muted draft reply the installed v8 reply was audible.
+
+## 2026-12-26 - Clarify navigation cursor cleanup without a new runtime mechanism
+
+- **Decision:** Reuse ui-interaction's shared quiet-wait, input-lock, indicator and conditional focus/pointer helpers. Navigation explicitly loads the relevant instructions and uses nested `finally` cleanup; a red-dot wrapper alone does not provide those guards or restore pointer position.
+- **Limits:** `Restored` verifies foreground/focus, not the separate pointer result. The cursor-session helper distinguishes kinds, not process creation identities; callers must not infer ownership from an existing same-kind indicator or clear another run's session. Missing/blocked protection is reported, never silently replaced with unguarded input.
+- **Rationale:** A separate navigation cursor or changes to unrelated live-chat UI actions would duplicate existing mechanisms. Instruction clarification preserves helper behavior and user-input-wins safeguards; runtime ownership redesign is outside this batch.
+- **Validation boundary:** Offline repository checks only. These do not establish fresh-chat adherence, visible indicator behavior or live focus restoration. Installation, live testing, commit and push require separate approval.

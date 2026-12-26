@@ -30,16 +30,16 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 32,
-      "whatsNew": "Adds a conditional UI-map learn/reuse lifecycle for navigation callers."
+      "version": 33,
+      "whatsNew": "Clarifies guarded input cleanup and separate indicator, focus and pointer restoration."
     },
     "ui-map": {
       "version": 1,
       "whatsNew": "Adds a local, context-guarded UI transition map with conservative learning and per-app transfer."
     },
     "ui-navigation-orchestrator": {
-      "version": 8,
-      "whatsNew": "The skills repo clone is found through %USERPROFILE%\\.copilot\\skills-source.json instead of a fixed C:\\MyFiles\\Git path."
+      "version": 9,
+      "whatsNew": "Makes the shared guarded input and finally-cleanup lifecycle explicit for navigation."
     },
     "vs-chat-history": {
       "version": 15,

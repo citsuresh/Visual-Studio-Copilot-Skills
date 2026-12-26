@@ -5,11 +5,13 @@ description: 'Navigate a target WinForms/WPF application to a requested screen o
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 8`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 9`. Compare against the source-of-truth copy at
   `<skills repo>\ui-navigation-orchestrator\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against
   that clone's GitHub upstream, once at the start of a session.
 - Changelog:
+  - v9 - Makes the shared guarded input and finally-cleanup lifecycle explicit for navigation.
+    Distinguishes cursor indicators from focus/pointer handback without adding runtime helpers.
   - v1 — initial version, replacing `ui-debug-map`. Drops the per-feature `map.json`/folder
     schema, `NavigationTree.txt`-as-derived-duplicate, `lastVerified`, and the `UnresolvedMapFindings`
     persistence mechanism entirely, in favor of one lean tree file per target app plus lighter,
@@ -94,15 +96,32 @@ individual navigation step, and it must never get pulled into the per-item loop 
    from a new chat session. On no, proceed with the current session and do not ask again in it.
 6. If versions match: proceed silently.
 
-## Hands-off cursor indicator
+## Hands-off cursor indicator and input handback
 
-Follow **ui-interaction**'s "Hands-off cursor indicator" section; this skill does not restate
-the mechanics. In short: when a navigate/debug/explore request will take more than one UI
-action, start the green dot (`-Session Start -Kind UiAutomation`) right after Step 0, keep it on
-through navigation, sweeps and any vs-debug wait that is part of the same run, and stop it
-(`-Session Stop -Kind UiAutomation`) when the request ends or fails and before every reply that
-waits for the user - including the confirmation required before a mutating action. Start it
-again when you resume. Every input action shows red as ui-interaction requires.
+Invoke **ui-interaction** and read its "Hands-off cursor indicator", "Be considerate of a person
+using the machine" and "Guarded input and cleanup lifecycle" sections before live input; do not
+assume referenced instructions load automatically. Use its existing helpers, not a separate
+navigation cursor implementation. If the lifecycle section is absent in an older installed
+copy, read the existing helper contracts and consideration section; do not invent helper APIs.
+
+- Start the green dot (`-Session Start -Kind UiAutomation`) only for a multi-step live UI run,
+  not during source reading or planning. Respect the shared helper's kind-only ownership limits;
+  an existing green session does not establish ownership by this request. Keep an explicitly
+  owned indicator through navigation and related debugger waits, but never hold foreground
+  through those waits.
+- For each input batch, acquire the shared input lock, require a quiet-user result, save the
+  person's focus/pointer before activation, and use red around agent-driven clicks/typing.
+  Check user activity and target foreground between steps, and record stamps after own input.
+  Verify the intended destination and typed text through ui-interaction; a dot is not verification.
+- In nested `finally` blocks, attempt conditional focus/pointer handback, restore the red
+  indicator, release the input lock and stop this run's owned green session on completion or
+  failure. Check focus and pointer results separately; report unverified cleanup and never
+  override the person's subsequent input. Clean up promptly before writing navigation/map data.
+- Stop the owned session before every reply waiting for the user, including mutating-action
+  confirmation; resume it only when live navigation resumes. Do not clear another run's session.
+- Report missing/blocked helpers or unavailable protection. Follow ui-interaction's documented
+  script-blocked path only when its safety preconditions can be established; otherwise stop
+  input and ask. Never silently substitute unguarded clicks, typing or foreground activation.
 
 ## The navigation tree
 
