@@ -888,3 +888,8 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** The listener defaults to stopping after one hour without nonempty recognized user speech; `-MaxSeconds` is disabled by default and remains available as an explicit total-session cap. Heartbeats, worker loading/recovery and recent agent-voice echo do not reset inactivity. Terminal listener outcomes are shown in the pill and returned explicitly by the waiter; notices are serialized through the existing speech lock.
 - **Rationale:** A fixed elapsed-session cap can stop an actively used conversation, while a speech-inactivity limit preserves the intended unattended-session protection. Explicit terminal states distinguish recoverable audio stalls from worker/listener failure and prevent a waiter from appearing to continue after its listener stopped.
 - **Validation boundary:** Focused offline setup, waiter/cancellation and shutdown suites passed. Assistant-echo filtering is heuristic; real microphone echo and audible terminal notices were not tested. No installation, commit or push occurred.
+
+## 2026-12-28: live-chat v12 treats a reused PID as a stale record
+
+- **Decision:** When a recorded PID now has a different process start time, the record is stale: the new process is ignored and never terminated, and shutdown completes. A matching start time in another Windows session, or a record pointing at another conversation folder, remains an error. This reverses the earlier rule that a reused PID is an explicit error.
+- **Rationale:** A different start time proves the recorded process has exited, so failing left Stop permanently "incomplete" after a restart without protecting anything.

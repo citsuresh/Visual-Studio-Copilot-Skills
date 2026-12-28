@@ -7,14 +7,18 @@ Edited deliberately when priorities change — not automatically overwritten eac
 ### Live-chat enhancements still open (from the 2026-12-22 testing; ordered 2026-12-26)
 
 - [x] **Idle timeout instead of the hard stop (done in v10, live-tested 2026-12-28):** `Start-LiveChat.ps1 -MaxSeconds` (default 3600) still stops the listener mid-conversation. Default to one hour measured from actual user speech (not heartbeats or agent speech); keep an explicit duration limit only when deliberately requested. On timeout, crash or listener failure show the reason in the pill, make `Wait-UserTurn.ps1` return a clear stopped/error result, and speak a notice without overlapping another voice. Preserve microphone-stall recovery. Test with an accelerated clock.
-- [ ] **Stale-session recovery:** Start/Stop must handle missing or stale session records safely and idempotently. Seen 2026-12-26: `Stop-LiveChat.ps1` without `-Data` failed after a window close (no active pointer, more than one conversation folder). Never stop processes by name or another chat's; guard against PID reuse; keep the single-active-chat restriction. Reproduced twice on 2026-12-28 after an idle timeout followed by a window close.
-- [ ] **Small fixes from the v10 live test:** the "Problem" card can appear below a later spoken notice; the mic and speaker buttons still look active after the chat stops; `SKILL.md` still says the wait script does not report listener failure reliably.
+- [x] **Stale-session recovery (done in v11 and v12, offline tests only):** Start/Stop must handle missing or stale session records safely and idempotently. Seen 2026-12-26: `Stop-LiveChat.ps1` without `-Data` failed after a window close (no active pointer, more than one conversation folder). Never stop processes by name or another chat's; guard against PID reuse; keep the single-active-chat restriction. Reproduced twice on 2026-12-28 after an idle timeout followed by a window close; that case is fixed in v11. A process ID reused after a restart is treated as a stale record since v12.
+- [x] **Small fixes from the v10 live test (done in v11, not yet live-tested):** the "Problem" card can appear below a later spoken notice; the mic and speaker buttons still look active after the chat stops; `SKILL.md` still says the wait script does not report listener failure reliably.
 
 - [ ] **Copy text from cards:** per-card Copy (accessible button or context menu) for user and agent cards, clean text without timestamps or labels; drag selection if the canvas allows, otherwise explain the alternative. Keep scrolling, cancel buttons, barge-in and word highlighting.
 - [ ] **Agent state in the pill:** distinguish "listening" from "agent waiting, working or unavailable"; today the pill can show Listening after the agent's turn has ended. Idea: show the time since the agent last checked for cards.
-- [ ] **Verify the cursor lifecycle in a fresh chat:** `ui-interaction` v33 and `ui-navigation-orchestrator` v9 are released; one helper run passed, adherence by a new chat is untested.
 - [ ] **Idea:** menus in the pill for choosing the microphone and speaker mute options dynamically.
 - [ ] **Always-on-top toggle (last):** accessible title-bar control, saved in `pill-settings.json`, keeping minimize, move, resize and close behaviour. Moved below the others (user, 2026-12-26): it proved complex when tried on another machine.
+
+### UI automation (not live chat)
+
+- [ ] **Verify the cursor lifecycle in a fresh chat:** `ui-interaction` v33 and `ui-navigation-orchestrator` v9 are released; one helper run passed, adherence by a new chat is untested.
+
 
 Phone supervision of agents on several machines (planned 2026-12-12; the chosen route is Claude Remote Control, one supervising Claude session per machine, with the local agent-mailbox below it):
 

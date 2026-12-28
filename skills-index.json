@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 11,
-      "whatsNew": "Stops cleanly after the window was already closed, even with several conversation folders."
+      "version": 12,
+      "whatsNew": "A process ID reused by another program, for example after a restart, no longer blocks Stop; that process is left running."
     },
     "project-memory-management": {
       "version": 3,

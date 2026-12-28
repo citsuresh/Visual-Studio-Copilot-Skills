@@ -26,8 +26,10 @@ function Get-LiveChatOwnedProcess {
         # Pin the native handle before comparing creation time; Kill uses this same process object.
         $null = $process.Handle
         if ($process.HasExited) { $process.Dispose(); return $null }
-        if ($process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString() -ne [string]$record.createdFileTime -or $process.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) {
-            throw "The $Role PID was reused or belongs to another Windows session; no process was terminated."
+        # A different start time means the recorded process has exited and its PID now belongs to something else.
+        if ($process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString() -ne [string]$record.createdFileTime) { $process.Dispose(); return $null }
+        if ($process.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) {
+            throw "The $Role process belongs to another Windows session; no process was terminated."
         }
         return $process
     } catch {

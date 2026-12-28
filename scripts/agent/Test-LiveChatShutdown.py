@@ -85,13 +85,18 @@ class ShutdownTests(unittest.TestCase):
         self.assertTrue(result['laterRefused'])
         self.assertEqual(result['cards'], 1)
 
-    def test_reused_pid_and_foreign_folder_are_not_terminated(self):
-        for scenario in ('pid-reuse', 'foreign-folder'):
-            with self.subTest(scenario=scenario):
-                result = self.run_scenario(scenario)
-                self.assertTrue(result['refused'])
-                self.assertTrue(result['outsiderAlive'])
-                self.assertTrue(result['pointer'])
+    def test_foreign_folder_record_is_not_terminated(self):
+        result = self.run_scenario('foreign-folder')
+        self.assertTrue(result['refused'])
+        self.assertTrue(result['outsiderAlive'])
+        self.assertTrue(result['pointer'])
+
+    def test_reused_pid_is_a_stale_record_and_its_new_process_survives(self):
+        result = self.run_scenario('pid-reuse')
+        self.assertFalse(result['refused'])
+        self.assertTrue(result['outsiderAlive'])
+        self.assertEqual(result['ends'], 2)
+        self.assertFalse(result['pointer'])
 
     def test_wait_returns_stopped_without_delivering_pending_speech(self):
         result = self.run_scenario('wait')

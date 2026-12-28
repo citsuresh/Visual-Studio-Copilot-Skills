@@ -20,7 +20,7 @@ function Test-LiveChatPending([string]$Path) {  # an unfinished session or a liv
     }
     if ($open.Count) { return $true }
     foreach ($role in @('speaker','worker','listener','acknowledger','pill')) {
-        try { $process = Get-LiveChatOwnedProcess -Folder $Path -Role $role } catch { continue }  # a reused PID or foreign record is not this folder's process
+        try { $process = Get-LiveChatOwnedProcess -Folder $Path -Role $role } catch { continue }  # a foreign or invalid record is not this folder's process
         if ($process) { $process.Dispose(); return $true }
     }
     return $false
