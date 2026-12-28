@@ -898,3 +898,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** The waiter and the agent's own spoken replies write `agent-seen.txt`; after 30 s without either, the pill title says "agent seen N ago". The acknowledger's automatic reply does not count.
 - **Rationale:** The files cannot tell a busy agent from one whose turn has ended, so only the elapsed time is claimed. The waiting count is hidden meanwhile because both do not fit in the title.
+
+## 2026-12-28: ui-interaction v35, faster search and a pattern-only click
+
+- **Decision:** Use find-first or find-all when a control's name is known. The toolkit's filtered inspect reads name and type for every node and full details only for returned nodes. `click --background true` presses through a UI Automation pattern only, is opt-in, and needs the `ui.click.background.v1` capability; it keeps the same quiet-keyboard rules as a normal click.
+- **Rationale:** Reading every property of every node was most of the search time. Small WPF and WinForms test apps took focus on all 12 successful pattern clicks, so the click cannot be called focus-free; its use is pressing hidden or minimized windows without moving the pointer.
+- **Validation boundary:** Old and new filtered inspect gave identical output in 12 paired runs. Visual Studio and web pages were not tried with the new click.

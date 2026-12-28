@@ -30,8 +30,8 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 34,
-      "whatsNew": "Adds a busy, hung or failed classification so a stalled window fails fast with elapsed time and one next step."
+      "version": 35,
+      "whatsNew": "Prefers find-first or find-all over inspect when the control's name is known, which is much faster."
     },
     "ui-map": {
       "version": 2,

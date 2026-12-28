@@ -41,6 +41,8 @@ POC result (2026-12-28, small WPF and WinForms test apps only; Visual Studio, Wi
 - Windows PowerShell 5.1's UI Automation client saw WinForms controls as bare panes; the .NET client used by the toolkit saw them correctly.
 - Speed on a small window: a toolkit `find-first` took a median 273 ms (about 150 ms of it process start), against about 7 to 43 ms in-process (WPF).
 
+Background click check (2026-12-28, `click --background`, small WPF and WinForms test apps, behind and minimized): all 12 successful clicks took focus to the target and it was handed back; an earlier run without a focus reset had both first hand-backs refused. A WinForms list item again reported success with no app event. So this is a pointer-free press that works on hidden windows, not a focus-free one.
+
 - [ ] Time one real task end to end first, to separate tool time from model time.
 - [ ] POC, background first: a button, text box, checkbox, list and one custom control; press or set with the window in front, covered and minimized; record whether the effect could be proven. Technologies: Win32 native and WPF first, then WinUI and web or Electron. No sends to any chat.
 - [ ] Rule to test: background (UI Automation patterns) first, foreground with the quiet-keyboard wait only as fallback. State the expected change before acting and read it back (control state, new window or element; screenshot or OCR is weaker evidence). Unproven means "unverified", never success, and a send or submit is never repeated blindly. Remember per control which method worked. Drag likely needs the foreground.

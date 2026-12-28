@@ -5,13 +5,16 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 34`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 35`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v35 - Prefers find-first or find-all over inspect when the control's name is known, which is much faster.
+    A newer toolkit build also makes filtered inspect read full details only for the nodes it returns.
+    Adds guidance for a pattern-only click that works on covered or minimized windows.
   - v34 - Adds a busy, hung or failed classification so a stalled window fails fast with elapsed time and one next step.
     No retry loops: one retry after about 3 seconds for a hung window, then stop and report.
   - v33 - Clarifies guarded input cleanup and separate indicator, focus and pointer restoration.
@@ -300,6 +303,7 @@ would defeat the point of it being a cheap, once-per-session check.
    | Paged rows / tree items | `ui.read-rows.uia-paged.v1` / `ui.read-tree-items.uia-paged.v1` |
    | Verified item / row selection | `ui.select-item.verified.v1` / `ui.select-row.verified.v1` |
    | Coordinate click / window-level keys | `ui.click.coordinates.v1` / `ui.send-keys.window.v1` |
+   | Background click (CLI only) | `ui.click.background.v1` |
 
    Check only the features needed for the task. If `info` is unavailable or a required ID is
    missing, do not issue that new verb/flag; use already-verified legacy behavior or ask to update
@@ -496,16 +500,33 @@ use it while an agent is typing. It is a standalone check; the quiet-keyboard wa
   it; otherwise use the verified CLI. A selector matching a label does not prove that it
   targets the intended control — confirm the matched element's `controlType`/`className` in the
   response, not just that `success: true` was returned.
+- **background click (a press without mouse or keys)** — `click --background true` presses through
+  the Invoke, Toggle or SelectionItem pattern; it does not activate the target itself, but the
+  target may still take focus. In small WPF and WinForms test apps every successful click took
+  focus (handed back most of the time, not always), so use the same quiet-keyboard wait and focus
+  save and restore as for a normal click, unless this app has been observed to report
+  `focusTaken: false` while another window was in front. `focusRestored: false` means hand focus
+  back yourself. Its use is that it also works on covered or minimized windows and never moves the
+  pointer. Require `ui.click.background.v1` first: an older build ignores the flag. Name the
+  expected change before clicking, then read it back; success alone is not proof (a WinForms list
+  item reported success and the app never saw it), so report "unverified" if it cannot be shown,
+  and never repeat a send or submit blindly. `background-unsupported` means nothing was done: use
+  the normal click. Not yet tried on Visual Studio or web pages.
 - **inspect / read** — returns the current element tree, text, and state. This is the primitive
   that answers "what's on screen right now" — always fresh, never cached by this skill.
+  If you already know the control's exact name or `AutomationId`, use `find-first` or `find-all`
+  (add `--controlType`), not `inspect`: in one measurement on a large Chromium window a targeted find
+  took about 0.6 s and a filtered `inspect` 4 to 10 s. Use `inspect` only to discover what is there.
   Use compact-first inspection: try `inspect --nameContains <text>` (case-insensitive) and/or
   `--controlType <short name>` (e.g. `Button`, `Edit`) first. Filtered output is a pruned tree:
   matches plus their ancestor chain, with a `matchCount` field. An unknown control type returns
   `invalid-argument`. Reserve unfiltered `inspect` and screenshots for cases the filters cannot
   resolve. If the window's own name matches `--nameContains`, the whole tree is retained, so use
   a more specific substring or add `--controlType`.
-  Filters shrink output, not necessarily execution time: the current implementation builds the
-  observed tree before pruning. Prefer a known control HWND and the smallest useful depth.
+  Filters shrink output; they save time only on a build from 2026-12-28 or later, which reads name
+  and type for every node and full details only for the nodes it returns, and only for unbounded
+  `inspect`. The time saved is small when the match retains most of the tree. The whole tree is
+  still walked, so prefer a known control HWND and the smallest useful depth.
   On a capable binary, add `--maxNodes 500 --maxDurationMs 2000` to opt into incremental bounded
   traversal; omitting both retains legacy eager traversal. Nodes count attempted snapshots,
   including the root and failed reads. Time is cooperative: an in-flight UIA call can overrun
