@@ -233,5 +233,45 @@ class AgentStateTests(unittest.TestCase):
                 window.root.destroy()
 
 
+class PinTests(unittest.TestCase):
+    def test_the_pin_choice_is_applied_and_remembered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+                try:
+                    self.assertTrue(window.root.attributes("-topmost"))
+                    window.pin_btn.invoke()
+                    self.assertFalse(window.root.attributes("-topmost"))
+                finally:
+                    window.root.destroy()
+                window = pill.Pill(folder, False)
+                try:
+                    self.assertFalse(window.root.attributes("-topmost"))
+                finally:
+                    window.root.destroy()
+
+    def release(self, foreground, foreground_process=1, pinned=False):
+        """The z-order calls made after the unpinned pill was raised over window 10."""
+        bar = pill.live_chat_taskbar.TaskbarButton.__new__(pill.live_chat_taskbar.TaskbarButton)
+        bar.user32, bar.is_pinned, bar.held_over = MagicMock(), lambda: pinned, 10
+        bar.user32.GetForegroundWindow.return_value = foreground
+
+        def process_of(handle, reference):
+            reference._obj.value = foreground_process
+
+        bar.user32.GetWindowThreadProcessId.side_effect = process_of
+        bar.pill_handle = lambda: 5
+        bar.release_pill()
+        return [call.args[1] for call in bar.user32.SetWindowPos.call_args_list]
+
+    def test_a_raised_pill_goes_behind_the_window_chosen_next(self):
+        self.assertEqual(self.release(20), [pill.live_chat_taskbar.HWND_NOTOPMOST, 20])
+
+    def test_a_raised_pill_stays_for_the_same_window_its_own_menu_or_when_pinned(self):
+        self.assertEqual(self.release(10), [])
+        self.assertEqual(self.release(20, foreground_process=os.getpid()), [])
+        self.assertEqual(self.release(20, pinned=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()

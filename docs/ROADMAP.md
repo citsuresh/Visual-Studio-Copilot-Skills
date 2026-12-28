@@ -13,7 +13,7 @@ Edited deliberately when priorities change — not automatically overwritten eac
 - [x] **Copy text from cards:** v14 adds a copy icon on hover and "Copy text" in a card's right-click menu (full text, no name or time; live-tested 2026-12-28). No drag selection, because dragging moves the window.
 - [x] **Agent state in the pill:** v13 shows how long ago the agent was last seen once it has not waited or spoken for 30 s; v15 shows "Not picked up" for an unanswered sentence then (live-tested 2026-12-28). It cannot tell a busy agent from one whose turn has ended.
 - [ ] **Idea:** menus in the pill for choosing the microphone and speaker mute options dynamically.
-- [ ] **Always-on-top toggle (last):** accessible title-bar control, saved in `pill-settings.json`, keeping minimize, move, resize and close behaviour. Moved below the others (user, 2026-12-26): it proved complex when tried on another machine.
+- [x] **Always-on-top toggle (last):** pin button and menu entry, saved in `pill-settings.json`, plus a taskbar button to bring the window back (v16).
 
 ### UI automation (not live chat)
 

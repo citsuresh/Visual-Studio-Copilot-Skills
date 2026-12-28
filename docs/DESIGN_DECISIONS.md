@@ -909,3 +909,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** Use find-first or find-all when a control's name is known. The toolkit's filtered inspect reads name and type for every node and full details only for returned nodes. `click --background true` presses through a UI Automation pattern only, is opt-in, and needs the `ui.click.background.v1` capability; it keeps the same quiet-keyboard rules as a normal click.
 - **Rationale:** Reading every property of every node was most of the search time. Small WPF and WinForms test apps took focus on all 12 successful pattern clicks, so the click cannot be called focus-free; its use is pressing hidden or minimized windows without moving the pointer.
 - **Validation boundary:** Old and new filtered inspect gave identical output in 12 paired runs. Visual Studio and web pages were not tried with the new click.
+
+## 2026-12-28: live-chat v16, taskbar button held by a separate window
+
+- **Decision:** The pill stays borderless and never activates. A separate minimized, transparent window holds the taskbar button; a click on it is detected by polling, it is minimized again, and only then is the pill raised. An unpinned pill stays in front until another window is chosen.
+- **Rationale:** An earlier attempt gave the pill itself a taskbar entry, which needed a caption and an activatable window and broke the no-focus rule. Raising the pill before minimizing the holder let the previous window cover it.
+- **Validation boundary:** Tried first as a throwaway proof of concept, then in the pill; the user reported both work. Only the pin was taken from the stash, not its resize grips.

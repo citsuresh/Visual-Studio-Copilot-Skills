@@ -2,7 +2,8 @@
 """Floating chat-style pill for the live conversation written by live_transcribe.py and Speak-InPill.ps1.
 
 Cards, newest at the bottom: your speech (green, right), Copilot's speech (blue, left), and a dim card for the
-sentence you are saying right now. Always on top, never takes keyboard focus, semi-transparent.
+sentence you are saying right now. Never takes keyboard focus, semi-transparent; always on top unless unpinned, with a taskbar
+button that brings it forward.
 The cards are drawn directly on one canvas (not as one window per card), so scrolling and adding cards do not flicker.
   - Drag with the left mouse button to move it.
   - Right-click: Stop listening (creates stop.flag), Clear view (hides the cards shown so far; the files keep them), Close pill.
@@ -19,6 +20,9 @@ import tkinter as tk
 import tkinter.font as tkfont
 import traceback
 from datetime import datetime, timezone
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # the tests load this file from elsewhere
+import live_chat_taskbar
 
 BG = "#1b1f2a"
 FG = "#f2f4f8"
@@ -222,6 +226,9 @@ class Pill:
 		self.closing = False
 		self.close_error = None
 		saved = load_settings(folder)
+		self.always_on_top = saved.get("always_on_top") is not False
+		self.pin_tooltip = None
+		self.taskbar = None
 		self.width = min(max(saved["width"], MIN_WIDTH), MAX_WIDTH) if isinstance(saved.get("width"), int) else DEFAULT_WIDTH
 		self.cards_max = min(max(saved["cards_max"], MIN_CARDS), MAX_CARDS) if isinstance(saved.get("cards_max"), int) else DEFAULT_CARDS_MAX
 		self.set_metrics()
@@ -274,8 +281,15 @@ class Pill:
 		self.hover_rect = None
 		self.menu_text = None
 		self._drag_ok = True
+		try:
+			live_chat_taskbar.set_app_identity()
+		except (AttributeError, OSError):
+			self.log_error()
 		self.root = tk.Tk()
 		root = self.root
+		image = self.chat_icon()
+		self.chat_icons = (image.zoom(2), image, image.subsample(2))
+		root.iconphoto(False, *self.chat_icons)
 		self.f_body = tkfont.Font(root=root, family="Segoe UI", size=13)
 		self.f_live = tkfont.Font(root=root, family="Segoe UI", size=13, slant="italic")
 		self.f_tag = tkfont.Font(root=root, family="Segoe UI", size=8)
@@ -283,7 +297,7 @@ class Pill:
 		self.f_button = tkfont.Font(root=root, family="Segoe UI", size=10)
 		root.title("Live conversation")
 		root.overrideredirect(True)
-		root.attributes("-topmost", True)
+		root.attributes("-topmost", self.always_on_top)
 		root.attributes("-alpha", 0.95)
 		root.configure(bg=BG)
 
@@ -307,8 +321,8 @@ class Pill:
 		self.dot = tk.Canvas(self.top, width=14, height=14, bg=BG, highlightthickness=0)
 		self.dot.pack(side="left")
 		self.dot_item = self.dot.create_oval(2, 2, 12, 12, fill=AMBER, outline="")
-		self.state = tk.Label(self.top, text="Starting", bg=BG, fg=FG, font=("Segoe UI Semibold", 11))
-		self.state.pack(side="left", padx=(8, 0))
+		self.state = tk.Label(self.top, text="Starting", bg=BG, fg=FG, font=("Segoe UI Semibold", 11), anchor="w")
+
 		self.close_btn = tk.Canvas(self.top, width=28, height=28, bg=BG, highlightthickness=0, cursor="hand2")
 		self.close_btn.pack(side="right", padx=(10, 0))
 		self.close_btn.create_oval(1, 1, 27, 27, fill="#2d3446", outline="#46506a")
@@ -319,8 +333,20 @@ class Pill:
 		self.min_btn.pack(side="right", padx=(10, 0))
 		self.min_btn.bind("<Button-1>", lambda event: (self.toggle_collapsed(), "break")[1])
 		self.draw_min_button()
-		self.buttons = [self.close_btn, self.min_btn]
-		# Right to left: close, speaker level, speaker button, microphone level, microphone button.
+		self.pin_var = tk.BooleanVar(master=root, value=self.always_on_top)
+		self.pin_off_image, self.pin_on_image = self.pin_image(False), self.pin_image(True)
+		self.pin_btn = tk.Checkbutton(self.top, image=self.pin_off_image, selectimage=self.pin_on_image,
+				variable=self.pin_var, command=self.toggle_topmost, indicatoron=False, bg=BG, activebackground=BG,
+				selectcolor=BG, borderwidth=0, highlightthickness=0, padx=0, pady=0, relief="flat",
+				offrelief="flat", cursor="hand2")
+		self.pin_btn.pack(side="right", padx=(4, 0))
+		self.pin_btn.bind("<Button-1>", lambda event: (self.pin_btn.invoke(), "break")[1])
+		self.pin_btn.bind("<B1-Motion>", lambda event: "break")
+		self.pin_btn.bind("<ButtonRelease-1>", lambda event: "break")
+		self.pin_btn.bind("<Enter>", self.show_pin_tooltip)
+		self.pin_btn.bind("<Leave>", self.hide_pin_tooltip)
+		self.buttons = [self.close_btn, self.min_btn, self.pin_btn]
+		# Right to left: close, minimize, pin, speaker level and button, microphone level and button.
 		for attribute, flag, meter_attribute, meter_colour in (("voice_btn", "voice-muted.flag", "voice_level", BLUE), ("mic_btn", "mic-muted.flag", "mic_level", GREEN)):
 			meter = tk.Canvas(self.top, width=METER_WIDTH, height=METER_HEIGHT, bg="#2d3446", highlightthickness=0)
 			meter.pack(side="right", padx=(0, 6))
@@ -340,6 +366,7 @@ class Pill:
 			button.bind("<Button-1>", lambda event, name=flag: (self.toggle_flag(name), "break")[1])
 			setattr(self, attribute, button)
 			self.buttons.append(button)
+		self.state.pack(side="left", padx=(8, 0), fill="x", expand=True)
 
 		self.usage_row = tk.Frame(root, bg=BG)
 		self.usage_inner = tk.Frame(self.usage_row, bg=BG)
@@ -366,6 +393,7 @@ class Pill:
 		self.canvas.bind("<Leave>", lambda _event: self.hover_card(-1, -1))
 		self.menu.add_command(label="Stop listening", command=self.stop_listening)
 		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
+		self.menu.add_checkbutton(label="Always on top", variable=self.pin_var, command=self.toggle_topmost)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
 		self.menu.add_command(label="Close live chat", command=self.close_and_stop)
 		root.protocol("WM_DELETE_WINDOW", self.close_and_stop)
@@ -392,6 +420,12 @@ class Pill:
 		root.geometry("%dx%d+%d+%d" % (self.width, root.winfo_reqheight(), x, y))
 		root.update()
 		no_activate(root)
+		try:
+			if sys.platform == "win32":
+				self.taskbar = live_chat_taskbar.TaskbarButton(root, self.chat_icons, lambda: self.always_on_top,
+						self.close_and_stop, self.log_error)
+		except (tk.TclError, OSError):
+			self.log_error()  # the pill works without a taskbar button
 		self.apply_volume()
 		if saved.get("collapsed"):  # same state as when it was last closed
 			self.toggle_collapsed(keep_top=False)  # the saved place is the bottom edge
@@ -503,7 +537,55 @@ class Pill:
 		save_settings(self.folder, {"x": self.root.winfo_x(), "bottom": self.root.winfo_y() + self.root.winfo_height(),
 									"width": self.width, "cards_max": self.cards_max, "fixed_height": self.fixed_height,
 									"mic_muted": os.path.exists(self.flag_path("mic-muted.flag")),
-									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed})
+									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed, "always_on_top": self.always_on_top})
+
+	def chat_icon(self):
+		"""A speech bubble with a microphone, for the taskbar."""
+		image = tk.PhotoImage(master=self.root, width=32, height=32)
+		for box in ((5, 3, 27, 24), (3, 5, 29, 22), (4, 4, 28, 23), (6, 24, 12, 26), (6, 26, 10, 28), (6, 28, 8, 30)):
+			image.put(BLUE, to=box)
+		for box in ((15, 6, 17, 16), (14, 7, 18, 15), (13, 8, 19, 14), (11, 12, 13, 16), (19, 12, 21, 16),
+				(12, 16, 20, 18), (15, 18, 17, 20), (12, 20, 20, 22)):
+			image.put("#ffffff", to=box)
+		return image
+
+	def pin_image(self, pinned):
+		"""A push pin: filled blue when pinned, a grey outline when not."""
+		image = tk.PhotoImage(master=self.root, width=24, height=24)
+		for left, top, right, bottom in ((8, 3, 16, 5), (9, 5, 15, 11), (6, 11, 18, 13), (11, 13, 13, 21)):
+			if pinned:
+				image.put(BLUE, to=(left, top, right, bottom))
+			else:
+				for edge in ((left, top, right, top + 1), (left, bottom - 1, right, bottom),
+						(left, top, left + 1, bottom), (right - 1, top, right, bottom)):
+					image.put(MUTED, to=edge)
+		return image
+
+	def toggle_topmost(self):
+		self.always_on_top = bool(self.pin_var.get())
+		self.hide_pin_tooltip()
+		if self.taskbar is not None:
+			self.taskbar.forget()
+		self.root.attributes("-topmost", self.always_on_top)
+		self.save_state()
+
+	def show_pin_tooltip(self, event=None):
+		self.hide_pin_tooltip()
+		tooltip = self.pin_tooltip = tk.Toplevel(self.root)
+		tooltip.withdraw()
+		tooltip.overrideredirect(True)
+		tooltip.attributes("-topmost", True)
+		tk.Label(tooltip, text="Always on top: " + ("On" if self.always_on_top else "Off"), bg=BG, fg=FG, padx=6, pady=4).pack()
+		tooltip.update_idletasks()
+		x = max(0, min(self.pin_btn.winfo_rootx(), self.root.winfo_screenwidth() - tooltip.winfo_reqwidth()))
+		tooltip.geometry("+%d+%d" % (x, self.pin_btn.winfo_rooty() + self.pin_btn.winfo_height() + 4))
+		no_activate(tooltip)
+		tooltip.deiconify()
+
+	def hide_pin_tooltip(self, event=None):
+		tooltip, self.pin_tooltip = self.pin_tooltip, None
+		if tooltip is not None:
+			tooltip.destroy()
 
 	def close_pill(self):
 		self.close_and_stop()

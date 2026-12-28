@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 15,
-      "whatsNew": "The right-click menu no longer opens a second time."
+      "version": 16,
+      "whatsNew": "The window has a pin button to turn \"always on top\" off, and a Live chat button in the taskbar."
     },
     "project-memory-management": {
       "version": 3,
