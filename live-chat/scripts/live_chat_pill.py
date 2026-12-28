@@ -43,6 +43,7 @@ MAX_TURNS = 1000
 VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
 PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
 CANCEL_W = 22  # width of the x on a waiting card
+COPY_W = 22  # width of the copy icon shown while the mouse is over a card
 METER_WIDTH = 64  # the microphone and speaker level bars in the header
 METER_HEIGHT = 12
 
@@ -269,6 +270,9 @@ class Pill:
 		self.voice_value = 0
 		self.last_voice_position = None
 		self.button_count = 0
+		self.copy_cards = []  # (card rectangle, full text, width taken by the x, icon row height) of each finished card
+		self.hover_rect = None
+		self.menu_text = None
 		self._drag_ok = True
 		self.root = tk.Tk()
 		root = self.root
@@ -357,6 +361,9 @@ class Pill:
 		self.scrollbar_shown = False
 
 		self.menu = tk.Menu(root, tearoff=0)
+		self.menu.add_command(label="Copy text", command=lambda: self.copy_text(self.menu_text), state="disabled")  # entry 0: enabled over a card
+		self.canvas.bind("<Motion>", lambda event: self.hover_card(event.x, event.y))
+		self.canvas.bind("<Leave>", lambda _event: self.hover_card(-1, -1))
 		self.menu.add_command(label="Stop listening", command=self.stop_listening)
 		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
@@ -569,6 +576,7 @@ class Pill:
 
 	def on_wheel(self, event):
 		self.canvas.yview_scroll(int(-event.delta / 120) * 2, "units")
+		self.hover_card(event.x_root - self.canvas.winfo_rootx(), event.y_root - self.canvas.winfo_rooty())
 
 	def start_drag(self, event):
 		# a press on a page button on the canvas is a click, not the start of a window drag
@@ -580,7 +588,56 @@ class Pill:
 			self.root.geometry("+%d+%d" % (event.x_root - self._dx, event.y_root - self._dy))
 
 	def show_menu(self, event):
+		card = self.card_at(event.x, event.y) if event.widget is self.canvas else None
+		self.menu_text = card[1] if card else None
+		self.menu.entryconfig(0, state="normal" if card else "disabled")
 		self.menu.tk_popup(event.x_root, event.y_root)
+
+	def card_at(self, x, y):
+		"""The finished card under a point of the canvas widget, or None."""
+		canvas = self.canvas
+		if not (0 <= x < canvas.winfo_width() and 0 <= y < canvas.winfo_height()):
+			return None
+		x, y = canvas.canvasx(x), canvas.canvasy(y)
+		for card in self.copy_cards:
+			box = canvas.coords(card[0])
+			if box and box[0] <= x <= box[2] and box[1] <= y <= box[3]:
+				return card
+		return None
+
+	def hover_card(self, x, y):
+		"""Show the copy icon on the card under the mouse only."""
+		card = self.card_at(x, y)
+		rect = card[0] if card else None
+		if rect == self.hover_rect and (rect is None or self.canvas.find_withtag("copyicon")):
+			return
+		self.hover_rect = rect
+		self.canvas.delete("copyicon")
+		if card:
+			self.draw_copy_icon(card)
+
+	def draw_copy_icon(self, card):
+		canvas = self.canvas
+		rect, text, cancel_w, row = card
+		box = canvas.coords(rect)
+		right, top = box[2] - cancel_w - 3, box[1] + 2
+		fill = canvas.itemcget(rect, "fill")
+		tags = ("button", "copyicon")
+		canvas.create_rectangle(right - COPY_W + 2, top, right, top + row, fill=fill, outline="", tags=tags)
+		x, y = right - COPY_W // 2 - 4, top + row // 2 - 6
+		for dx, dy in ((0, 0), (3, 3)):  # two overlapping sheets
+			canvas.create_rectangle(x + dx, y + dy, x + dx + 8, y + dy + 10, fill=fill, outline=MUTED, tags=tags + ("copylines",))
+		canvas.tag_bind("copyicon", "<Button-1>", lambda _event, value=text: self.copy_text(value))
+		canvas.tag_bind("copyicon", "<Enter>", lambda _event: (canvas.config(cursor="hand2"), canvas.itemconfig("copylines", outline=BLUE)))
+		canvas.tag_bind("copyicon", "<Leave>", lambda _event: (canvas.config(cursor=""), canvas.itemconfig("copylines", outline=MUTED)))
+
+	def copy_text(self, text):
+		"""Put a card's words, without name or time, on the clipboard; the icon turns green as the confirmation."""
+		if not text:
+			return
+		self.root.clipboard_clear()
+		self.root.clipboard_append(text)
+		self.canvas.itemconfig("copylines", outline=GREEN)
 
 	def stop_listening(self):
 		try:
@@ -624,7 +681,7 @@ class Pill:
 
 	# ---- drawing on the canvas -------------------------------------------------------------------------------
 
-	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=(), queued=False, cancelled=False, cancel_utc=None):
+	def draw_card(self, role, text, y, stamp=None, live=False, working=False, tags=(), queued=False, cancelled=False, cancel_utc=None, copy_text=None):
 		"""Draw one card with its top edge at y; returns (the body text item, the card height). cancel_utc: a waiting card gets an x that cancels that sentence."""
 		canvas = self.canvas
 		user = role == "user"
@@ -650,7 +707,7 @@ class Pill:
 									   font=self.f_live if live else self.f_body, width=self.card_wrap, tags=tags)
 		body_box = canvas.bbox(body_item)
 		cancel_w = CANCEL_W if cancel_utc else 0
-		width = max(tag_box[2] + cancel_w, body_box[2]) + PAD_X
+		width = max(tag_box[2] + cancel_w + (COPY_W if copy_text else 0), body_box[2]) + PAD_X
 		height = body_box[3] + BODY_BOTTOM - y
 		rect = canvas.create_rectangle(0, y, width, y + height, fill=fill, outline=edge, tags=tags)
 		canvas.tag_lower(rect, tag_item)
@@ -667,6 +724,8 @@ class Pill:
 		dx = (self.canvas_w - width - 1) if user else 1  # your cards on the right, Copilot's on the left
 		for item in items:
 			canvas.move(item, dx, 0)
+		if copy_text:
+			self.copy_cards.append((rect, copy_text, cancel_w, tag_box[3] - y))
 		return body_item, height
 
 	def cancel_waiting(self, utc):
@@ -719,7 +778,7 @@ class Pill:
 		if turn["role"] == "marker":
 			return y + self.draw_marker(turn["text"], stamp, y) + GAP
 		item, height = self.draw_card(turn["role"], turn["text"], y, stamp=stamp, queued=bool(turn.get("queued")), cancelled=bool(turn.get("cancelled")),
-									  cancel_utc=turn.get("utc") if turn.get("queued") else None)
+									  cancel_utc=turn.get("utc") if turn.get("queued") else None, copy_text=turn["text"])
 		if turn["role"] == "bot":
 			self.last_bot_item, self.last_bot_string, self.highlight_state = item, turn["text"], None
 		return y + height + GAP
@@ -844,6 +903,7 @@ class Pill:
 				self.cards_h = self.add_turn(turn, self.cards_h)
 		else:
 			canvas.delete("all")
+			self.copy_cards = []
 			canvas.select_clear()
 			self.think_item = self.live_item = self.hint_item = self.last_bot_item = None
 			self.highlight_state = None

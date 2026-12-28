@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 13,
-      "whatsNew": "The pill title shows how long ago the agent was last seen."
+      "version": 14,
+      "whatsNew": "Copy a card's text with the icon shown while the mouse is over it, or from its right-click menu."
     },
     "project-memory-management": {
       "version": 3,

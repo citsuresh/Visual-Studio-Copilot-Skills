@@ -150,6 +150,28 @@ class ScrollPositionTests(unittest.TestCase):
         self.assertEqual(self.scroll_moves((0.7, 1.0)), [1.0])
 
 
+class CopyCardTests(unittest.TestCase):
+    def test_icon_shows_on_the_hovered_card_and_copies_its_full_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+            try:
+                text = "word " * 800
+                window.rebuild([{"role": "user", "utc": "2026-01-01T00:00:00.000Z", "text": text}], "", False)
+                canvas = window.canvas
+                box = canvas.coords(window.copy_cards[0][0])
+                with patch.object(canvas, "winfo_width", return_value=2000), patch.object(canvas, "winfo_height", return_value=20000):
+                    window.hover_card(box[0] + 5, box[1] + 5)
+                    self.assertTrue(canvas.find_withtag("copyicon"))
+                    with patch.object(window.root, "clipboard_clear"), patch.object(window.root, "clipboard_append") as append:
+                        window.copy_text(window.card_at(box[0] + 5, box[1] + 5)[1])
+                    append.assert_called_once_with(text)
+                    window.hover_card(-1, -1)
+                    self.assertFalse(canvas.find_withtag("copyicon"))
+            finally:
+                window.root.destroy()
+
+
 class AgentStateTests(unittest.TestCase):
     def away(self, started_ago, **file_ages):
         with tempfile.TemporaryDirectory() as folder:
