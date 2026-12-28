@@ -18,6 +18,7 @@ try {
     $out = @(& $wait -NoWait -Folder $folder)
     Check 'cancelled sentence is not printed' (($out -join '|') -eq 'first|third')
     Check 'marker moved past the last sentence' (([IO.File]::ReadAllText((Join-Path $folder 'handled.txt')).Trim()) -eq '2026-01-01T00:00:03.000Z')
+    Check 'the wait records when the agent was last seen' (Test-Path (Join-Path $folder 'agent-seen.txt'))
     $pickupPath = Join-Path $folder 'picked-up.jsonl'
     $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
     Check 'only delivered turns enter pickup order with stable IDs' ($pickups.Count -eq 2 -and $pickups[0].turnId -eq '2026-01-01T00:00:01.000Z#1' -and $pickups[1].turnId -eq '2026-01-01T00:00:03.000Z#1' -and $pickups[0].order -eq 1 -and $pickups[1].order -eq 2)

@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 12,
-      "whatsNew": "A process ID reused by another program, for example after a restart, no longer blocks Stop; that process is left running."
+      "version": 13,
+      "whatsNew": "The pill title shows how long ago the agent was last seen."
     },
     "project-memory-management": {
       "version": 3,

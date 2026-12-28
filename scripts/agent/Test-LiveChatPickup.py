@@ -1,5 +1,8 @@
 """Offline tests for pickup ordering; no window or transcript files are changed."""
 import importlib.util
+import os
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 import tempfile
@@ -145,6 +148,31 @@ class ScrollPositionTests(unittest.TestCase):
 
     def test_rebuild_follows_a_reader_at_the_bottom(self):
         self.assertEqual(self.scroll_moves((0.7, 1.0)), [1.0])
+
+
+class AgentStateTests(unittest.TestCase):
+    def away(self, started_ago, **file_ages):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, age in file_ages.items():
+                path = Path(folder) / name.replace("_", "-").replace("-txt", ".txt").replace("-flag", ".flag").replace("-pid", ".pid")
+                path.write_text("x")
+                stamp = time.time() - age
+                os.utime(path, (stamp, stamp))
+            started = datetime.now(timezone.utc) - timedelta(seconds=started_ago)
+            return pill.agent_away_text(folder, {"startedUtc": started.strftime("%Y-%m-%dT%H:%M:%S.%fZ")})
+
+    def test_waiting_speaking_or_recent_agent_is_not_reported(self):
+        self.assertIsNone(self.away(600, listening_flag=1, agent_seen_txt=500))
+        self.assertIsNone(self.away(600, speaker_pid=50, agent_seen_txt=500))
+        self.assertIsNone(self.away(600, agent_seen_txt=10))
+        self.assertIsNone(self.away(10))
+
+    def test_an_absent_agent_is_reported_with_the_time(self):
+        self.assertEqual(self.away(600, agent_seen_txt=150, listening_flag=150), "agent seen 2 min ago")
+        self.assertEqual(self.away(600, agent_seen_txt=45), "agent seen 45 s ago")
+
+    def test_activity_from_an_earlier_session_does_not_count(self):
+        self.assertEqual(self.away(60, agent_seen_txt=900), "agent not seen yet")
 
 
 if __name__ == "__main__":

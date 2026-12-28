@@ -36,7 +36,7 @@ while ($true) {
 			$agentListening = (Test-Path $listening) -and (((Get-Date) - (Get-Item $listening).LastWriteTime).TotalSeconds -lt 4)
 			$speaking = Test-Path (Join-Path $Folder 'speaker.pid')
 			if (-not $replied -and -not $agentListening -and -not $speaking) {
-				& $speak -Progress -Folder $Folder -Text $phrases[$n % $phrases.Count]
+				& $speak -Progress -Auto -Folder $Folder -Text $phrases[$n % $phrases.Count]
 				$n++
 			}
 		}

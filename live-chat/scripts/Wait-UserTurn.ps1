@@ -115,5 +115,6 @@ do {
 	Start-Sleep -Milliseconds 500
 } while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSeconds)
 } finally {
+	[IO.File]::WriteAllText((Join-Path $Folder 'agent-seen.txt'), [DateTime]::UtcNow.ToString('o'))  # the pill shows how long ago this was
 	if (Test-Path -LiteralPath $listeningFlag) { Remove-Item -LiteralPath $listeningFlag }
 }

@@ -11,7 +11,7 @@ Edited deliberately when priorities change — not automatically overwritten eac
 - [x] **Small fixes from the v10 live test (done in v11, not yet live-tested):** the "Problem" card can appear below a later spoken notice; the mic and speaker buttons still look active after the chat stops; `SKILL.md` still says the wait script does not report listener failure reliably.
 
 - [ ] **Copy text from cards:** per-card Copy (accessible button or context menu) for user and agent cards, clean text without timestamps or labels; drag selection if the canvas allows, otherwise explain the alternative. Keep scrolling, cancel buttons, barge-in and word highlighting.
-- [ ] **Agent state in the pill:** distinguish "listening" from "agent waiting, working or unavailable"; today the pill can show Listening after the agent's turn has ended. Idea: show the time since the agent last checked for cards.
+- [x] **Agent state in the pill:** v13 shows how long ago the agent was last seen once it has not waited or spoken for 30 s (not live-tested). It cannot tell a busy agent from one whose turn has ended.
 - [ ] **Idea:** menus in the pill for choosing the microphone and speaker mute options dynamically.
 - [ ] **Always-on-top toggle (last):** accessible title-bar control, saved in `pill-settings.json`, keeping minimize, move, resize and close behaviour. Moved below the others (user, 2026-12-26): it proved complex when tried on another machine.
 

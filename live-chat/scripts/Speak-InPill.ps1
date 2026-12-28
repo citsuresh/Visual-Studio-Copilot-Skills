@@ -2,9 +2,12 @@ param(
     [Parameter(Mandatory)][string]$Text,
     [switch]$Progress,
     [string]$Folder = '',
-    [switch]$TerminalNotice
+    [switch]$TerminalNotice,
+    [switch]$Auto  # spoken by the scripts themselves (the acknowledger), so it is not a sign of the agent
 )
 $ErrorActionPreference = 'Stop'
+$fromAgent = -not $Auto -and -not $TerminalNotice
+function Set-AgentSeen { if ($fromAgent) { [IO.File]::WriteAllText((Join-Path $Folder 'agent-seen.txt'), [DateTime]::UtcNow.ToString('o')) } }
 . (Join-Path $PSScriptRoot 'LiveChatSession.ps1')
 if (-not $Folder) {
     $pointerFile = Join-Path $env:USERPROFILE '.copilot\live-chat\active.json'
@@ -120,6 +123,7 @@ try {
         if ($TerminalNotice) { Assert-LiveChatTerminalNotice -Folder $Folder } else { Assert-LiveChatOpen -Folder $Folder }
         $entry = [ordered]@{ utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); text = $Text }
         if ($Progress) { $entry.progress = $true }
+        Set-AgentSeen
         [IO.File]::AppendAllText((Join-Path $Folder 'assistant_turns.jsonl'), ($entry | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
         if (Test-Path -LiteralPath (Join-Path $Folder 'voice-muted.flag')) { Write-Output 'Voice muted: shown in the pill only.'; return }
         if (-not ('ProcessMute' -as [type])) { Add-Type -TypeDefinition (Get-Content (Join-Path $PSScriptRoot 'ProcessMute.cs') -Raw) }
@@ -210,6 +214,7 @@ try {
                 if (-not $speaker.WaitForExit(5000)) { throw 'The owned speaker did not stop within five seconds; ownership records were preserved.' }
             } finally { $speaker.Dispose() }
             foreach ($name in @('speaker.pid','speaker-process.json')) { $path = Join-Path $Folder $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
+            Set-AgentSeen
         }
         foreach ($path in @($stdoutFile, $stderrFile, $childErrorFile)) {
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }

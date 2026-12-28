@@ -161,6 +161,30 @@ ACTIVE_LISTENER_STATES = {"starting", "loading-model", "listening", "no-audio"}
 LISTENER_PROBLEM_STATES = {"idle-timeout", "duration-limit", "worker-failed", "listener-failed", "setup-problem"}
 
 
+AGENT_AWAY_SECONDS = 30
+
+
+def agent_away_text(folder, status):
+	"""How long the agent has been out of sight, or None while it is waiting, speaking or was seen recently.
+	The files cannot tell a busy agent from one whose turn has ended, so only the time is reported."""
+	def file_age(name):
+		try:
+			return time.time() - os.path.getmtime(os.path.join(folder, name))
+		except OSError:
+			return None
+	waiting = file_age("listening.flag")
+	if (waiting is not None and waiting < 4) or file_age("speaker.pid") is not None:
+		return None
+	started = age_seconds(status.get("startedUtc"))
+	seen = file_age("agent-seen.txt")
+	if seen is not None and seen <= started:
+		if seen <= AGENT_AWAY_SECONDS:
+			return None
+		amount = "%d s" % seen if seen < 60 else "%d min" % (seen // 60) if seen < 3600 else "%d h" % (seen // 3600)
+		return "agent seen %s ago" % amount
+	return "agent not seen yet" if AGENT_AWAY_SECONDS < started < 1e9 else None
+
+
 def listener_failure(status, age):
 	state = status.get("state", "no status")
 	if state in LISTENER_PROBLEM_STATES:
@@ -986,6 +1010,7 @@ class Pill:
 		silent = float(status.get("silentSeconds") or 0.0)
 		self.stopped = state in LISTENER_PROBLEM_STATES or state == "stopped"
 		self.update_buttons()
+		away = None
 		if state == "checking":
 			colour, label = AMBER, "Checking setup..."
 		elif state == "listening" and not stale and os.path.exists(self.flag_path("mic-muted.flag")):
@@ -997,6 +1022,12 @@ class Pill:
 				colour, label = AMBER, "Heard you, finishing..."
 			else:
 				colour, label = GREEN, "Listening"
+			away = agent_away_text(self.folder, status)
+			if away:
+				if pending:
+					label = "%s \u00b7 %s" % (label.rstrip("."), away)
+				else:
+					colour, label = AMBER, "Mic on \u00b7 %s" % away
 		elif pending and not stale and state in ("loading-model", "no-audio"):  # the agent's state matters more than the listener reloading its model
 			colour, label = (PURPLE, "Working...") if working else (BLUE, "Thinking...")
 		elif state == "loading-model":
@@ -1014,7 +1045,7 @@ class Pill:
 		if self.close_error:
 			colour, label = RED, self.close_error
 		self.dot.itemconfig(self.dot_item, fill=colour)
-		if queued_count:
+		if queued_count and not away:  # no room for both; the waiting cards are tagged themselves
 			label += "  (%d waiting)" % queued_count
 		if self.collapsed:  # minimized: say how many messages arrived since it was collapsed
 			if self.seen_turns is None:

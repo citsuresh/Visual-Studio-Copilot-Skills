@@ -5,10 +5,11 @@ description: 'Optional spoken two-way conversation with the person at the machin
 
 # Live chat (spoken conversation)
 
-**CURRENT_SKILL_VERSION = 12**
+**CURRENT_SKILL_VERSION = 13**
 
 Changelog:
 
+- v13 - The pill title shows how long ago the agent was last seen. After 30 s without the agent waiting or speaking, it says so instead of showing a plain Listening.
 - v12 - A process ID reused by another program, for example after a restart, no longer blocks Stop; that process is left running.
 - v11 - Stops cleanly after the window was already closed, even with several conversation folders. The "Problem" card now sits at its own time, and the mic and speaker buttons turn grey once the chat has stopped.
 - v10 - Stops after one hour without recognized user speech by default; the total runtime limit is opt-in, and terminal reasons are surfaced in the pill and waiter.
@@ -79,7 +80,7 @@ Repeat within the same agent turn:
 2. Get the person's next finished sentence with `& "<skill>\scripts\Wait-UserTurn.ps1"` (it waits up to 150 s; `-NoWait` returns at once). It prints every sentence not yet handled, one per line, and marks them handled in `handled.txt` by timestamp, so a sentence said while the agent was speaking or working is never missed (an earlier loop that counted lines after speaking lost two). **Also run `Wait-UserTurn.ps1 -NoWait` after every long tool call or piece of work, and before speaking the result**, and answer anything new. A finished sentence is written about 2 s after the person stops speaking.
 3. Act on it, speak the result without `-Progress`, then call `Wait-UserTurn.ps1` again in the same turn. If nothing arrives within the wait, call it again; say nothing and do not return a final answer. The wait script returns `LIVE CHAT STOPPED: <reason>` or `LIVE CHAT ERROR: <reason>` for an idle timeout, a duration limit, a worker or listener failure or a heartbeat older than 10 s; do not wait again after either. If continuation is impossible, report the exact reason (in the pill through speech when available), record the end, and only then give a main-chat summary; do not silently restart or claim to be listening.
 
-**Microphone capture is not agent availability.** A fresh listener state means the microphone can transcribe, not that this agent is waiting for or processing speech. Say "microphone listening" for capture, "agent waiting" only while running `Wait-UserTurn.ps1`, and "agent working" while actually doing the requested work. If the agent turn ends or the runtime cannot continue, the agent is unavailable even if the microphone and pill remain open. The current pill's green Listening label describes the listener only; it is not proof of an active agent loop. Do not claim automatic agent-state detection or a UI change from this instruction-only update.
+**Microphone capture is not agent availability.** A fresh listener state means the microphone can transcribe, not that this agent is waiting for or processing speech. Say "microphone listening" for capture, "agent waiting" only while running `Wait-UserTurn.ps1`, and "agent working" while actually doing the requested work. If the agent turn ends or the runtime cannot continue, the agent is unavailable even if the microphone and pill remain open. The pill adds "agent seen N ago" once the agent has not waited or spoken for 30 s. It cannot tell a busy agent from one whose turn has ended, and a plain Listening label within those 30 s is not proof of an active agent loop.
 
 Conversation conventions the person asked for:
 

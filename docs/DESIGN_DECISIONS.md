@@ -893,3 +893,8 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** When a recorded PID now has a different process start time, the record is stale: the new process is ignored and never terminated, and shutdown completes. A matching start time in another Windows session, or a record pointing at another conversation folder, remains an error. This reverses the earlier rule that a reused PID is an explicit error.
 - **Rationale:** A different start time proves the recorded process has exited, so failing left Stop permanently "incomplete" after a restart without protecting anything.
+
+## 2026-12-28: live-chat v13 reports when the agent was last seen, not its state
+
+- **Decision:** The waiter and the agent's own spoken replies write `agent-seen.txt`; after 30 s without either, the pill title says "agent seen N ago". The acknowledger's automatic reply does not count.
+- **Rationale:** The files cannot tell a busy agent from one whose turn has ended, so only the elapsed time is claimed. The waiting count is hidden meanwhile because both do not fit in the title.
