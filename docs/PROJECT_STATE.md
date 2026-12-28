@@ -4,7 +4,7 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
-2026-12-28: Applied the approved live-chat v10 skill update for recognized-speech inactivity timeout and explicit terminal reporting; regenerated `skills-index.json` and verified it UpToDate. The one-hour idle timeout is the default; total runtime is uncapped unless `-MaxSeconds` is set. Focused setup (11), waiter/cancellation (19) and shutdown (10) tests pass. No installation, commit or push occurred. Real microphone echo and audible terminal notices remain untested.
+2026-12-28: Applied the approved live-chat v10 skill update for recognized-speech inactivity timeout and explicit terminal reporting; regenerated `skills-index.json` and verified it UpToDate. The one-hour idle timeout is the default; total runtime is uncapped unless `-MaxSeconds` is set. Focused setup (11), waiter/cancellation (19) and shutdown (10) tests pass. Then installed (hashes matched), committed and pushed as bd2bbb5. Live test passed: idle stops at 90 and 30 seconds, spoken notice heard, red "Idle timeout" dot and reason card seen. Real microphone echo, stall recovery and live worker/listener failures remain untested. Next: stale-session recovery and the small live-test fixes in ROADMAP.
 
 2026-12-26: vs-chat-history v17 with VsChatHistoryToolkit `VERSION` 4 adds usage, statistics and files for chats that exist only in `session-state` folders and keeps longer `events` lists. Toolkit tests pass and figures matched an independent count of the logs. Not committed; push the toolkit before the skill. Rename for folder-only chats is not built.
 
