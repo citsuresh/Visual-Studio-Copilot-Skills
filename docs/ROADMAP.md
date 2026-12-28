@@ -24,7 +24,16 @@ Phone supervision of agents on several machines (planned 2026-12-12; the chosen 
 
 ### UI interaction: faster and more capable (discussed 2026-12-28; POC before any build)
 
-Planning only; nothing is built, installed or adopted. Findings come from the repo and project web pages, not from tests.
+Planning only; nothing is built, installed or adopted. Findings come from the repo and project web pages, except the POC result below.
+
+POC result (2026-12-28, small WPF and WinForms test apps only; Visual Studio, WinUI, web and drag not tested; code was temporary and is not in the repo):
+
+- Button, text box, checkbox and list actions through UI Automation patterns took effect with the window in front, covered and minimized (WinForms list excepted below).
+- They are not reliably "background": each WinForms action took focus to the target, even covered or minimized; WPF's first action did too, and later WPF rows could not test it because focus could not be handed back. So measure per control and app, and restore the person's window.
+- Read-back is not proof: a WinForms list item read back as selected while the app never got the selection event. Verify the app's own effect.
+- A custom-drawn control was not exposed (WPF) or offered no Invoke pattern (WinForms). WPF virtualized list items were not found; WinForms exposed all of them.
+- Windows PowerShell 5.1's UI Automation client saw WinForms controls as bare panes; the .NET client used by the toolkit saw them correctly.
+- Speed on a small window: a toolkit `find-first` took a median 273 ms (about 150 ms of it process start), against about 7 to 43 ms in-process (WPF).
 
 - [ ] Time one real task end to end first, to separate tool time from model time.
 - [ ] POC, background first: a button, text box, checkbox, list and one custom control; press or set with the window in front, covered and minimized; record whether the effect could be proven. Technologies: Win32 native and WPF first, then WinUI and web or Electron. No sends to any chat.
