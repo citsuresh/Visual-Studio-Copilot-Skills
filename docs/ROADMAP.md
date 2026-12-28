@@ -22,6 +22,18 @@ Phone supervision of agents on several machines (planned 2026-12-12; the chosen 
 - Staged test: one machine and a phone status request (also while the agent works), a question and answer, two machines, overnight.
 - Optional local message encryption (per-user data protection) in agent-mailbox, with a protocol version bump.
 
+### UI interaction: faster and more capable (discussed 2026-12-28; POC before any build)
+
+Planning only; nothing is built, installed or adopted. Findings come from the repo and project web pages, not from tests.
+
+- [ ] Time one real task end to end first, to separate tool time from model time.
+- [ ] POC, background first: a button, text box, checkbox, list and one custom control; press or set with the window in front, covered and minimized; record whether the effect could be proven. Technologies: Win32 native and WPF first, then WinUI and web or Electron. No sends to any chat.
+- [ ] Rule to test: background (UI Automation patterns) first, foreground with the quiet-keyboard wait only as fallback. State the expected change before acting and read it back (control state, new window or element; screenshot or OCR is weaker evidence). Unproven means "unverified", never success, and a send or submit is never repeated blindly. Remember per control which method worked. Drag likely needs the foreground.
+- [ ] Speed: narrower searches, bulk property fetch (CacheRequest), a batch verb, then an on-demand helper process (started by the first command, exits when idle, reachable only by the same user, direct run as fallback). Keep skill plus CLI, not MCP, for token cost. Benchmark FlaUI (MIT) as the lower layer before considering it.
+- [ ] Capability: wait for text, state or focus; local OCR; expand, collapse and realize-item verbs.
+- [ ] Web pages already open in the person's normal browser: inspect page structure without starting a browser in developer or debugging mode (rejected). Check: what UI Automation exposes; whether current Chrome can allow debugging of a running browser with a consent prompt (unverified); a browser extension only as a last resort, with IT approval.
+- [ ] Do not adopt a whole third-party tool (Windows-MCP, Cua Driver, UFO) without security and licence review; borrow ideas.
+
 ### Skill instruction audit and controlled compaction (planned 2026-12-24)
 
 Goal: clearer, consistent instructions with unchanged safeguards, not an arbitrary line-count reduction.
