@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 9,
-      "whatsNew": "Fixes replies staying silent after the speaker button was used, because Windows remembers the mute of the PowerShell speech app."
+      "version": 10,
+      "whatsNew": "Stops after one hour without recognized user speech by default; the total runtime limit is opt-in, and terminal reasons are surfaced in the pill and waiter."
     },
     "project-memory-management": {
       "version": 3,

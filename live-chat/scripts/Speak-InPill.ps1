@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Text,
     [switch]$Progress,
-    [string]$Folder = ''
+    [string]$Folder = '',
+    [switch]$TerminalNotice
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'LiveChatSession.ps1')
@@ -11,7 +12,20 @@ if (-not $Folder) {
     $pointer = Get-Content -LiteralPath $pointerFile -Raw | ConvertFrom-Json
     $Folder = $pointer.dataFolder
 }
-Assert-LiveChatOpen -Folder $Folder
+function Assert-LiveChatTerminalNotice {
+    param([string]$Folder)
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { throw 'LIVE CHAT NOT ACTIVE: no recorded conversation folder.' }
+    if ((Test-Path -LiteralPath (Join-Path $Folder 'closed.flag')) -or (Test-Path -LiteralPath (Join-Path $Folder 'stop.flag'))) { throw 'LIVE CHAT STOPPED: the session was closed before its notice could be spoken.' }
+    $status = Get-Content -LiteralPath (Join-Path $Folder 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+    if ($status.state -in @('idle-timeout', 'duration-limit', 'worker-failed', 'listener-failed', 'setup-problem')) { return }
+    if ($status.state -in @('starting', 'loading-model', 'listening', 'no-audio')) {
+        try { $age = ([DateTime]::UtcNow - [DateTime]::Parse([string]$status.updatedUtc).ToUniversalTime()).TotalSeconds }
+        catch { throw 'LIVE CHAT ERROR: listener status has an invalid update time; no notice was spoken.' }
+        if ($age -gt 10) { return }
+    }
+    throw 'LIVE CHAT ERROR: the listener is no longer in a terminal failure state; no notice was spoken.'
+}
+if ($TerminalNotice) { Assert-LiveChatTerminalNotice -Folder $Folder } else { Assert-LiveChatOpen -Folder $Folder }
 $lock = New-Object Threading.Mutex($false, 'Global\LiveChatSpeech')
 $locked = $false
 $speaker = $null
@@ -91,12 +105,19 @@ function Write-SpeechFailure {
     [IO.File]::AppendAllText((Join-Path $Folder 'speech-error.log'), ($record | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
 }
 try {
-    try { $locked = $lock.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $locked = $true }
-    if (-not $locked) { throw 'Live-chat speech is busy; no card or speech was created.' }
+    if ($TerminalNotice) {
+        while (-not $locked) {
+            try { $locked = $lock.WaitOne(1000) } catch [Threading.AbandonedMutexException] { $locked = $true }
+            if (-not $locked) { Assert-LiveChatTerminalNotice -Folder $Folder }
+        }
+    } else {
+        try { $locked = $lock.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'Live-chat speech is busy; no card or speech was created.' }
+    }
     $lifecycle = Enter-LiveChatLifecycle
     try {
-        # Recheck after waiting: closure can happen while another reply owns the speech lock.
-        Assert-LiveChatOpen -Folder $Folder
+        # Recheck after waiting: closure or listener recovery can happen while another reply owns the speech lock.
+        if ($TerminalNotice) { Assert-LiveChatTerminalNotice -Folder $Folder } else { Assert-LiveChatOpen -Folder $Folder }
         $entry = [ordered]@{ utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); text = $Text }
         if ($Progress) { $entry.progress = $true }
         [IO.File]::AppendAllText((Join-Path $Folder 'assistant_turns.jsonl'), ($entry | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))

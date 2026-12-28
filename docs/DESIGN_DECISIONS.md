@@ -882,3 +882,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** Added a busy/hung/failed classification (ui-interaction), a handover record template (vs-chat-history), Git staged-set and exit-code/remote-state rules (agent-orchestrator) and alternate-route/selector notes (ui-map). No toolkit change; a log-tail helper was not added.
 - **Rationale:** The toolkit already had bounded defaults, elapsed times and window-not-responding, and the scripts already open logs with shared read; the gaps were guidance. Selectors and gotchas go in the edge's action JSON because the schema has no notes field.
+
+## 2026-12-28 - Live chat stops on recognized-speech inactivity, with total duration opt-in
+
+- **Decision:** The listener defaults to stopping after one hour without nonempty recognized user speech; `-MaxSeconds` is disabled by default and remains available as an explicit total-session cap. Heartbeats, worker loading/recovery and recent agent-voice echo do not reset inactivity. Terminal listener outcomes are shown in the pill and returned explicitly by the waiter; notices are serialized through the existing speech lock.
+- **Rationale:** A fixed elapsed-session cap can stop an actively used conversation, while a speech-inactivity limit preserves the intended unattended-session protection. Explicit terminal states distinguish recoverable audio stalls from worker/listener failure and prevent a waiter from appearing to continue after its listener stopped.
+- **Validation boundary:** Focused offline setup, waiter/cancellation and shutdown suites passed. Assistant-echo filtering is heuristic; real microphone echo and audible terminal notices were not tested. No installation, commit or push occurred.

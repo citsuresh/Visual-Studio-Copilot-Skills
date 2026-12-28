@@ -4,6 +4,8 @@ This file is overwritten (not appended) at the end of each working session. Earl
 
 ## Current focus
 
+2026-12-28: Applied the approved live-chat v10 skill update for recognized-speech inactivity timeout and explicit terminal reporting; regenerated `skills-index.json` and verified it UpToDate. The one-hour idle timeout is the default; total runtime is uncapped unless `-MaxSeconds` is set. Focused setup (11), waiter/cancellation (19) and shutdown (10) tests pass. No installation, commit or push occurred. Real microphone echo and audible terminal notices remain untested.
+
 2026-12-26: vs-chat-history v17 with VsChatHistoryToolkit `VERSION` 4 adds usage, statistics and files for chats that exist only in `session-state` folders and keeps longer `events` lists. Toolkit tests pass and figures matched an independent count of the logs. Not committed; push the toolkit before the skill. Rename for folder-only chats is not built.
 
 2026-12-26 (earlier): Applied the Track 2C instruction patch: ui-interaction v33 and ui-navigation-orchestrator v9 clarify the guarded input/finally lifecycle, separate focus/pointer verification and kind-only indicator ownership. No runtime helpers or live-chat scripts changed. One live run of the lifecycle with the repo helpers against an owned test window passed: quiet wait, typed-text read-back, focus and pointer restored, owned green session stopped. Fresh-chat adherence to the new instructions is not tested. Not committed, pushed or installed. Idle timeout remains separate and open.

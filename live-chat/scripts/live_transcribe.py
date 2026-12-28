@@ -9,7 +9,7 @@ Files written next to this script (or to --out):
   transcript.txt   full transcript so far, rewritten atomically on every update (watch this one)
   events.jsonl     one JSON line per finished chunk and per throttled live update
   status.json      state, pid, listened seconds, input level, update counter
-Stop with Ctrl+C, a file named stop.flag in the output folder, or --max-seconds.
+Stop with Ctrl+C, a file named stop.flag in the output folder, --idle-timeout-seconds without recognized speech, or the optional --max-seconds duration cap.
 
 The worker accepts at most 300 s of audio per session, so a session is closed and a new one started every
 --session-seconds (audio captured while the next worker loads is queued, not lost).
@@ -21,6 +21,7 @@ import glob
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -31,6 +32,44 @@ from datetime import datetime, timezone
 SAMPLE_RATE = 16000
 BLOCK_FRAMES = 8960          # 560 ms, the chunk size the worker uses
 BYTES_PER_SECOND = SAMPLE_RATE * 2
+
+
+class SpeechIdleTimeout:
+	def __init__(self, seconds, clock=time.monotonic):
+		self.seconds = seconds
+		self.clock = clock
+		self.last_user_speech = None
+
+	def start(self):
+		if self.last_user_speech is None:
+			self.last_user_speech = self.clock()
+
+	def note_user_speech(self, text):
+		if text and text.strip():
+			self.start()
+			self.last_user_speech = self.clock()
+			return True
+		return False
+
+	def expired(self):
+		return self.seconds > 0 and self.last_user_speech is not None and self.clock() - self.last_user_speech >= self.seconds
+
+
+def is_recent_agent_echo(text, speaking, now=None):
+	try:
+		spoken_at = datetime.strptime(speaking.get("utc", ""), "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+	except (TypeError, ValueError):
+		return False
+	now = now or datetime.now(timezone.utc)
+	if (now - spoken_at).total_seconds() > 10:
+		return False
+	heard = re.findall(r"[a-z0-9']+", text.lower())
+	spoken = re.findall(r"[a-z0-9']+", str(speaking.get("text", "")).lower())
+	if not heard or not spoken:
+		return False
+	if heard == spoken:
+		return True
+	return len(heard) >= 3 and any(spoken[index:index + len(heard)] == heard for index in range(len(spoken) - len(heard) + 1))
 
 
 def utc_now():
@@ -60,8 +99,8 @@ def write_problem(out, detail, check_only=False):
 	try:
 		os.makedirs(out, exist_ok=True)
 		atomic_write(os.path.join(out, "status.json"), json.dumps({"state": "setup-problem", "detail": detail, "pid": os.getpid(), "updatedUtc": utc_now()}, indent=1))
-	except OSError:
-		pass
+	except OSError as error:
+		print("Could not record listener setup status: " + str(error), file=sys.stderr)
 	print(detail, file=sys.stderr)
 	return 5
 
@@ -144,16 +183,27 @@ class Worker:
 		self.proc.stdin.flush()
 		self.bytes_sent += len(data)
 
-	def finish(self, timeout=90):
+	def finish(self, timeout=90, heartbeat=None):
 		try:
 			self.proc.stdin.close()
 		except OSError:
 			pass
-		self.done.wait(timeout)
-		try:
-			self.proc.wait(timeout=10)
-		except subprocess.TimeoutExpired:
-			self.proc.kill()
+		deadline = time.monotonic() + timeout
+		while not self.done.is_set():
+			remaining = deadline - time.monotonic()
+			if remaining <= 0 or self.done.wait(min(1.0, remaining)):
+				break
+			if heartbeat:
+				heartbeat()
+		process_deadline = time.monotonic() + 10
+		while self.proc.poll() is None:
+			remaining = process_deadline - time.monotonic()
+			if remaining <= 0:
+				self.proc.kill()
+				break
+			if heartbeat:
+				heartbeat()
+			time.sleep(min(0.25, remaining))
 		return self.final if self.final is not None else self.partial
 
 	def kill(self):
@@ -183,13 +233,19 @@ def main():
 	parser.add_argument("--device", default=None, help="input device index or name (default: system default)")
 	parser.add_argument("--list-devices", action="store_true", help="list input devices and exit")
 	parser.add_argument("--session-seconds", type=int, default=240, help="restart the worker after this much audio (max 290)")
-	parser.add_argument("--max-seconds", type=int, default=0, help="stop after this many seconds (0 = until stopped)")
+	parser.add_argument("--idle-timeout-seconds", type=int, default=3600, help="stop after this long without recognized user speech")
+	parser.add_argument("--max-seconds", type=int, default=0, help="optional total runtime limit in seconds (0 = unlimited)")
 	parser.add_argument("--pause-seconds", type=float, default=1.1, help="a pause this long after speech ends the sentence (flushes its last words, starts a new paragraph)")
 	parser.add_argument("--voice-peak", type=float, default=0.02, help="input peak (0..1) that counts as speech")
 	parser.add_argument("--keep", action="store_true", help="keep the existing conversation files instead of clearing them at start")
 	parser.add_argument("--print", action="store_true", dest="echo", help="also print live text to the console")
 	parser.add_argument("--check-only", action="store_true", help="check dependencies and resolve paths without starting, recording or writing files")
 	args = parser.parse_args()
+	global _active_output, _active_check_only
+	_active_output = args.out
+	_active_check_only = args.check_only
+	if args.idle_timeout_seconds < 1 or args.max_seconds < 0:
+		parser.error("--idle-timeout-seconds must be positive and --max-seconds cannot be negative")
 	def problem(detail):
 		return write_problem(args.out, detail, check_only=args.check_only)
 
@@ -260,15 +316,19 @@ def main():
 	history = []
 	state = {"state": "starting", "pid": os.getpid(), "startedUtc": utc_now(), "updatedUtc": utc_now(),
 			 "sessions": 0, "secondsListened": 0.0, "level": 0.0, "peak": 0.0, "maxPeak": 0.0, "updates": 0, "lastEventUtc": None,
-			 "device": str(input_device["name"])}
+			 "lastUserSpeechUtc": None, "device": str(input_device["name"])}
 	lock = threading.Lock()
+	last_status_heartbeat = [time.monotonic()]
 	last_event_write = [0.0]
+	idle_timeout = SpeechIdleTimeout(args.idle_timeout_seconds)
+	termination_state = None
 
 	def write_status(new_state=None):
 		with lock:
 			if new_state:
 				state["state"] = new_state
 			state["updatedUtc"] = utc_now()
+			last_status_heartbeat[0] = time.monotonic()
 			atomic_write(status_path, json.dumps(state, indent=1))
 
 	def event(kind, text):
@@ -296,7 +356,7 @@ def main():
 	def callback(indata, frames, time_info, status):
 		audio.put(bytes(indata))
 
-	started = time.time()
+	started = time.monotonic()
 	write_status("starting")
 	print("Listening. Stop with Ctrl+C or by creating", stop_path, flush=True)
 	try:
@@ -333,6 +393,8 @@ def main():
 						stop.set()
 						break
 					worker.ready.wait(0.5)
+					if time.monotonic() - last_status_heartbeat[0] >= 1.0:
+						write_status()
 				if stop.is_set():
 					break
 				if not worker.ready.is_set():
@@ -341,13 +403,24 @@ def main():
 					print(state["detail"], file=sys.stderr)
 					write_status("worker-failed")
 					return 3
+				idle_timeout.start()
 				write_status("listening")
 				state["silentSeconds"] = 0.0
 				voiced_seen = False
 				silent_chunks = 0
 				paused = False
 				while not stop.is_set() and worker.bytes_sent < session_limit and worker.alive():
-					if os.path.exists(stop_path) or os.path.exists(os.path.join(args.out, "closed.flag")) or (args.max_seconds and time.time() - started >= args.max_seconds):
+					if os.path.exists(stop_path) or os.path.exists(os.path.join(args.out, "closed.flag")):
+						stop.set()
+						break
+					if args.max_seconds and time.monotonic() - started >= args.max_seconds:
+						termination_state = "duration-limit"
+						state["detail"] = "Stopped after the configured maximum runtime of %s seconds." % args.max_seconds
+						stop.set()
+						break
+					if idle_timeout.expired() and not worker.partial.strip():
+						termination_state = "idle-timeout"
+						state["detail"] = "Stopped after %s seconds without recognized user speech." % args.idle_timeout_seconds
 						stop.set()
 						break
 					try:
@@ -366,6 +439,8 @@ def main():
 								event("audio-reopen-failed", str(error))
 							last_audio[0] = time.time()
 							write_status("no-audio")
+						if time.monotonic() - last_status_heartbeat[0] >= 1.0:
+							write_status()
 						continue
 					last_audio[0] = time.time()
 					if state.get("state") == "no-audio":
@@ -395,20 +470,34 @@ def main():
 							paused = True
 							break
 					state["silentSeconds"] = round(silent_chunks * BLOCK_FRAMES / SAMPLE_RATE, 2) if voiced_seen else 0.0
-					if int(state["secondsListened"] * 2) % 2 == 0:
+					if time.monotonic() - last_status_heartbeat[0] >= 1.0:
 						write_status()
-				final = worker.finish()
+				final = worker.finish(heartbeat=write_status)
 				with lock:
 					if final.strip():
 						history.append(final.strip())
 					atomic_write(transcript_path, "\n\n".join(history).strip() + "\n")
 				event("final", final)
 				if final.strip():
+					try:
+						with open(os.path.join(args.out, "speaking.json"), "r", encoding="utf-8") as handle:
+							speaking = json.load(handle)
+					except (OSError, ValueError):
+						speaking = {}
+					if not is_recent_agent_echo(final, speaking):
+						idle_timeout.note_user_speech(final)
+						state["lastUserSpeechUtc"] = utc_now()
 					with open(user_turns_path, "a", encoding="utf-8") as turns:
 						turns.write(json.dumps({"utc": utc_now(), "text": final.strip()}, ensure_ascii=False) + "\n")
+				if termination_state == "idle-timeout" and final.strip() and not idle_timeout.expired():
+					termination_state = None
+					state.pop("detail", None)
+					stop.clear()
+					paused = True
 				atomic_write(live_path, "")
 				if not paused and not worker.alive() and not stop.is_set() and worker.bytes_sent < session_limit:
-					print("Worker ended early: " + " | ".join(worker.errors[-3:]), file=sys.stderr)
+					state["detail"] = "The speech worker ended unexpectedly: " + " | ".join(worker.errors[-3:])
+					print(state["detail"], file=sys.stderr)
 					write_status("worker-failed")
 					return 3
 		finally:
@@ -417,11 +506,35 @@ def main():
 			except Exception:
 				pass
 	except KeyboardInterrupt:
-		pass
-	write_status("stopped")
+		state["detail"] = "Stopped by Ctrl+C."
+	if termination_state:
+		write_status(termination_state)
+	else:
+		if not state.get("detail"):
+			state["detail"] = "The conversation was closed." if os.path.exists(os.path.join(args.out, "closed.flag")) else "Stopped by the person."
+		write_status("stopped")
 	print("\nStopped. Transcript:", transcript_path)
 	return 0
 
 
+_active_output = None
+_active_check_only = False
+
+
+def report_listener_failure(out, detail):
+	try:
+		os.makedirs(out, exist_ok=True)
+		atomic_write(os.path.join(out, "status.json"), json.dumps({"state": "listener-failed", "detail": detail, "pid": os.getpid(), "updatedUtc": utc_now()}, indent=1))
+	except OSError as error:
+		print("Could not record listener failure status: " + str(error), file=sys.stderr)
+
+
 if __name__ == "__main__":
-	sys.exit(main())
+	try:
+		sys.exit(main())
+	except Exception as error:
+		detail = "The listener failed unexpectedly: " + str(error)
+		print(detail, file=sys.stderr)
+		if _active_output and not _active_check_only:
+			report_listener_failure(_active_output, detail)
+		sys.exit(3)

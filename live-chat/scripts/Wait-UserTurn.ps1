@@ -29,6 +29,26 @@ function Read-Turns {
 function Read-Cancelled {
 	try { return @(Get-Content (Join-Path $Folder 'cancelled.txt') -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { $_.Trim() }) } catch { return @() }
 }
+function Get-ListenerResult {
+	try { $status = Get-Content (Join-Path $Folder 'status.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { return $null }
+	$detail = [string]$status.detail
+	if ($status.state -in @('idle-timeout', 'duration-limit', 'stopped')) {
+		if (-not $detail) { $detail = 'The live-chat listener stopped.' }
+		return "LIVE CHAT STOPPED: $detail"
+	}
+	if ($status.state -in @('worker-failed', 'listener-failed', 'setup-problem')) {
+		if (-not $detail) { $detail = 'The live-chat listener failed without a diagnostic.' }
+		return "LIVE CHAT ERROR: $detail"
+	}
+	if ($status.state -in @('starting', 'loading-model', 'listening', 'no-audio')) {
+		try { $updated = [DateTime]::Parse([string]$status.updatedUtc).ToUniversalTime() }
+		catch { return 'LIVE CHAT ERROR: listener status has an invalid update time.' }
+		if (([DateTime]::UtcNow - $updated).TotalSeconds -gt 10) {
+			return "LIVE CHAT ERROR: the listener stopped responding; its last status update was $($status.updatedUtc)."
+		}
+	}
+	return $null
+}
 function Write-PickupOrder($Turns) {
 	if ($Turns.Count -eq 0) { return }
 	$known = @{}
@@ -74,6 +94,8 @@ do {
 		Write-Output 'LIVE CHAT STOPPED: the conversation was closed; no speech was delivered.'
 		return
 	}
+	$listenerResult = Get-ListenerResult
+	if ($listenerResult) { Write-Output $listenerResult; return }
 	[IO.File]::WriteAllText($listeningFlag, '1')
 	$handled = [IO.File]::ReadAllText($marker).Trim()
 	$new = @(Read-Turns | Where-Object { $_.utc -gt $handled })

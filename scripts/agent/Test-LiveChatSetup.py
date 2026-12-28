@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 import types
 import unittest
 from unittest import mock
@@ -20,6 +21,73 @@ sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("live_setup_under_test", options.scripts / "live_transcribe.py")
 listener = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(listener)
+pill_spec = importlib.util.spec_from_file_location("live_pill_under_test", options.scripts / "live_chat_pill.py")
+pill = importlib.util.module_from_spec(pill_spec)
+pill_spec.loader.exec_module(pill)
+
+
+class IdleTimeoutTests(unittest.TestCase):
+    def test_virtual_clock_counts_only_recognized_user_speech(self):
+        now = [0.0]
+        timeout = listener.SpeechIdleTimeout(3600, clock=lambda: now[0])
+        timeout.start()
+        now[0] = 3599.0
+        self.assertFalse(timeout.expired())
+        now[0] = 3600.0  # status heartbeats do not call note_user_speech
+        self.assertTrue(timeout.expired())
+        self.assertFalse(timeout.note_user_speech("  "))
+        self.assertTrue(timeout.expired())
+        self.assertTrue(timeout.note_user_speech("recognized user turn"))
+        self.assertFalse(timeout.expired())
+        now[0] += 3599.0
+        self.assertFalse(timeout.expired())
+        now[0] += 1.0
+        self.assertTrue(timeout.expired())
+
+    def test_recent_agent_voice_echo_does_not_count_as_user_speech(self):
+        now = listener.datetime(2026, 1, 1, tzinfo=listener.timezone.utc)
+        speaking = {"utc": "2026-01-01T00:00:00.000Z", "text": "We can start with live chat."}
+        self.assertTrue(listener.is_recent_agent_echo("start with live chat", speaking, now))
+        self.assertFalse(listener.is_recent_agent_echo("start with live chat", speaking, now + timedelta(seconds=11)))
+        self.assertFalse(listener.is_recent_agent_echo("an unrelated question", speaking, now))
+
+    def test_powershell_defaults_to_one_hour_idle_and_no_total_runtime_cap(self):
+        with tempfile.TemporaryDirectory(prefix="timeout-defaults-", dir=Path(__file__).resolve().parent) as temporary:
+            runner = Path(temporary) / "defaults.ps1"
+            runner.write_text(r'''param([string]$Starter)
+$tokens = $null
+$errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseFile($Starter, [ref]$tokens, [ref]$errors)
+if ($errors) { throw ($errors | Out-String) }
+$max = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'MaxSeconds' }
+$idle = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'IdleTimeoutSeconds' }
+if ([int]$max.DefaultValue.Value -ne 0 -or [int]$idle.DefaultValue.Value -ne 3600) { throw 'Unexpected live-chat timeout defaults.' }
+''', encoding="utf-8")
+            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-File", str(runner), str(options.scripts / "Start-LiveChat.ps1")], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_listener_health_distinguishes_recovering_audio_from_stale_listener(self):
+        self.assertIsNone(pill.listener_failure({"state": "no-audio"}, 10.0))
+        self.assertIsNone(pill.listener_failure({"state": "listening"}, 10.0))
+        failure = pill.listener_failure({"state": "no-audio"}, 10.1)
+        self.assertEqual(failure[0], "listener-failed")
+        self.assertIn("stopped updating", failure[1])
+        self.assertEqual(pill.listener_failure({"state": "idle-timeout", "detail": "idle reason"}, 0), ("idle-timeout", "idle reason"))
+
+    def test_terminal_notice_is_deduplicated_per_listener_failure(self):
+        with tempfile.TemporaryDirectory(prefix="terminal-notice-") as folder:
+            instance = object.__new__(pill.Pill)
+            instance.folder = folder
+            instance.terminal_notice_key = None
+            instance.flag_path = lambda name: os.path.join(folder, name)
+            instance.log_error = mock.Mock()
+            first = {"pid": 101, "startedUtc": "first-start", "updatedUtc": "first-end"}
+            second = {"pid": 202, "startedUtc": "second-start", "updatedUtc": "second-end"}
+            with mock.patch.object(pill, "terminal_notice_text", return_value="Listener stopped."), mock.patch.object(pill.subprocess, "Popen") as launch:
+                instance.speak_terminal_notice("idle-timeout", first)
+                instance.speak_terminal_notice("idle-timeout", first)
+                instance.speak_terminal_notice("worker-failed", second)
+            self.assertEqual(launch.call_count, 2)
 
 
 class SetupTests(unittest.TestCase):
@@ -145,6 +213,9 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(events[:3], ["pill", "listener", "acknowledger"])
                     self.assertIn("LIVE CHAT STARTED", result.stdout)
                     self.assertEqual(len((data / "sessions.jsonl").read_text().splitlines()), 1)
+                    listener_args = (fixture / "listener-args.txt").read_text(encoding="utf-8")
+                    self.assertIn("--idle-timeout-seconds 3600", listener_args)
+                    self.assertIn("--max-seconds 60", listener_args)
                     if scenario == "clear":
                         archives = list((data / "archive").iterdir())
                         self.assertEqual(len(archives), 1)
@@ -212,6 +283,7 @@ $Clear = $Scenario -eq 'clear'
 $Chat = 'test-chat'
 $MaxSeconds = 60
 $PauseSeconds = 2
+$IdleTimeoutSeconds = 3600
 $Owner = Join-Path $Fixture 'owner'
 if ($Scenario -eq 'clear') {
  $prior = Join-Path $Owner '.live-chat\test-chat'

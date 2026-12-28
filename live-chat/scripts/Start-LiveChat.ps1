@@ -1,14 +1,15 @@
 param(
 	[switch]$Clear,                # start this chat's conversation empty (by default it continues where the last live chat of this chat ended)
 	[string]$Chat = '',            # id of the main chat this live chat belongs to (default: the chat whose event log was written last)
-	[int]$MaxSeconds = 3600,
+	[ValidateRange(0, 2147483647)][int]$MaxSeconds = 0,
 	[double]$PauseSeconds = 2.0,
 	[string]$Owner = '',           # which chat owns the live chat (default: the git root, else the folder, the agent works in)
 	[switch]$CheckOnly,            # validate setup without starting processes or writing files
 	[string]$Worker = '',
 	[string]$Model = '',
 	[ValidateRange(1, 600)][int]$StartupTimeoutSeconds = 200,
-	[ValidateRange(0, 2147483647)][int]$VsProcessId = 0  # explicitly pin the VS instance for optional live usage
+	[ValidateRange(0, 2147483647)][int]$VsProcessId = 0, # explicitly pin the VS instance for optional live usage
+	[ValidateRange(1, 2147483647)][int]$IdleTimeoutSeconds = 3600
 )
 $ErrorActionPreference = 'Stop'
 # Starts the live microphone listener and the floating chat pill (each only if it is not already running).
@@ -174,7 +175,7 @@ if (-not $listenerAlive) {
 		New-Item -ItemType Directory $archive -Force | Out-Null
 		foreach ($name in 'user_turns.jsonl', 'assistant_turns.jsonl', 'transcript.txt', 'picked-up.jsonl') { if (Test-Path (Join-Path $data $name)) { Copy-Item (Join-Path $data $name) $archive } }
 	}
-	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --pause-seconds $PauseSeconds --worker `"$($setup.worker)`" --model `"$($setup.model)`""
+	$arguments = "`"$d\live_transcribe.py`" --out `"$data`" --max-seconds $MaxSeconds --idle-timeout-seconds $IdleTimeoutSeconds --pause-seconds $PauseSeconds --worker `"$($setup.worker)`" --model `"$($setup.model)`""
 	if (-not $Clear) { $arguments += ' --keep' }
 	$listener = Start-Process $python -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $data 'listener.log')
 	Write-LiveChatProcessRecord -Folder $data -Role 'listener' -Process $listener

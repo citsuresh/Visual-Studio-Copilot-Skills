@@ -1,4 +1,4 @@
-# Offline test of the live-chat "x on a waiting card" cancel: Wait-UserTurn.ps1 must skip cancelled sentences (and still mark them handled).
+# Offline tests for waiting-card cancellation and terminal listener status results.
 # Writes only a throw-away folder under the temp folder, deleted afterwards. Usage: powershell -NoProfile -File .\scripts\agent\Test-LiveChatCancel.ps1 [-Scripts <live-chat\scripts folder>]
 param([string]$Scripts = (Join-Path $PSScriptRoot '..\..\live-chat\scripts'))
 $ErrorActionPreference = 'Stop'
@@ -21,6 +21,21 @@ try {
     $pickupPath = Join-Path $folder 'picked-up.jsonl'
     $pickups = @(Get-Content $pickupPath | ForEach-Object { $_ | ConvertFrom-Json })
     Check 'only delivered turns enter pickup order with stable IDs' ($pickups.Count -eq 2 -and $pickups[0].turnId -eq '2026-01-01T00:00:01.000Z#1' -and $pickups[1].turnId -eq '2026-01-01T00:00:03.000Z#1' -and $pickups[0].order -eq 1 -and $pickups[1].order -eq 2)
+
+    $statusPath = Join-Path $folder 'status.json'
+    [IO.File]::WriteAllText($statusPath, (@{state='idle-timeout';detail='Stopped after idle timeout.';updatedUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
+    $out = @(& $wait -NoWait -Folder $folder)
+    Check 'idle timeout returns an explicit stopped result' (($out -join '') -like 'LIVE CHAT STOPPED: Stopped after idle timeout.*')
+    [IO.File]::WriteAllText($statusPath, (@{state='worker-failed';detail='Worker exited unexpectedly.';updatedUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
+    $out = @(& $wait -NoWait -Folder $folder)
+    Check 'worker failure returns an explicit error result' (($out -join '') -eq 'LIVE CHAT ERROR: Worker exited unexpectedly.')
+    [IO.File]::WriteAllText($statusPath, (@{state='no-audio';updatedUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
+    $out = @(& $wait -NoWait -Folder $folder)
+    Check 'fresh no-audio state remains recoverable' ($out.Count -eq 0)
+    [IO.File]::WriteAllText($statusPath, (@{state='listening';updatedUtc=[DateTime]::UtcNow.AddSeconds(-11).ToString('o')} | ConvertTo-Json))
+    $out = @(& $wait -NoWait -Folder $folder)
+    Check 'stale listener heartbeat returns an explicit error' (($out -join '') -like 'LIVE CHAT ERROR: the listener stopped responding*')
+    Remove-Item -LiteralPath $statusPath
 
     Add-Turn '2026-01-01T00:00:04.000Z' 'fourth cancelled'
     Add-Content -Path (Join-Path $folder 'cancelled.txt') -Value '2026-01-01T00:00:04.000Z'

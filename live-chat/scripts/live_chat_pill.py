@@ -157,6 +157,28 @@ def age_seconds(utc_text):
 		return 1e9
 
 
+ACTIVE_LISTENER_STATES = {"starting", "loading-model", "listening", "no-audio"}
+LISTENER_PROBLEM_STATES = {"idle-timeout", "duration-limit", "worker-failed", "listener-failed", "setup-problem"}
+
+
+def listener_failure(status, age):
+	state = status.get("state", "no status")
+	if state in LISTENER_PROBLEM_STATES:
+		return state, status.get("detail") or "The live-chat listener stopped without a reason."
+	if state in ACTIVE_LISTENER_STATES and age > 10:
+		return "listener-failed", "The listener stopped updating its status; the last update was more than 10 seconds ago."
+	return None
+
+
+def terminal_notice_text(state):
+	return {
+		"idle-timeout": "Live chat stopped after a long period without recognized speech. The reason is shown in the pill.",
+		"duration-limit": "Live chat stopped because its requested runtime limit was reached. The reason is shown in the pill.",
+		"worker-failed": "The live-chat speech worker failed. The reason is shown in the pill.",
+		"listener-failed": "The live-chat listener stopped responding. The reason is shown in the pill.",
+	}.get(state)
+
+
 def no_activate(window):
 	"""Keep the pill from taking focus or showing in the taskbar (Windows only)."""
 	try:
@@ -205,6 +227,8 @@ class Pill:
 				except OSError:
 					pass
 		self.stopped_since = None
+		self.terminal_notice_key = None
+		self.terminal_notice_process = None
 		self.signature = None
 		self.busy_word = "Thinking"
 		self.last_region = None
@@ -393,6 +417,24 @@ class Pill:
 		"""Go back to a height that follows the conversation."""
 		self.fixed_height = False
 		self.save_state()
+
+	def speak_terminal_notice(self, state, status):
+		text = terminal_notice_text(state)
+		if not text or os.path.exists(self.flag_path("closed.flag")) or os.path.exists(self.flag_path("stop.flag")):
+			return
+		key = (state, status.get("pid"), status.get("startedUtc"), status.get("updatedUtc"))
+		if key == self.terminal_notice_key:
+			return
+		self.terminal_notice_key = key
+		script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Speak-InPill.ps1")
+		powershell = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		try:
+			with open(os.path.join(self.folder, "terminal-notice.log"), "a", encoding="utf-8") as log:
+				self.terminal_notice_process = subprocess.Popen(
+					[powershell, "-NoProfile", "-NonInteractive", "-File", script, "-Folder", self.folder, "-Text", text, "-TerminalNotice"],
+					stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+		except OSError:
+			self.log_error()
 
 	def rewrap(self):
 		self.rebuild_job = None
@@ -897,6 +939,10 @@ class Pill:
 	def tick_body(self):
 		self.update_usage()
 		status = read_json(os.path.join(self.folder, "status.json"))
+		failure = listener_failure(status, age_seconds(status.get("updatedUtc")))
+		if failure:
+			status = dict(status)
+			status["state"], status["detail"] = failure
 		users = []
 		occurrences = {}
 		for row in read_jsonl(os.path.join(self.folder, "user_turns.jsonl")):
@@ -909,7 +955,7 @@ class Pill:
 		items = turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before]  # display projection preserves transcript rows and session chronology
 		if status.get("state") == "checking" and status.get("detail"):
 			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Setup: " + status["detail"], "_status": True})
-		if status.get("state") in ("setup-problem", "worker-failed") and status.get("detail"):  # why the listener cannot work (missing model, worker or microphone)
+		if status.get("state") in LISTENER_PROBLEM_STATES and status.get("detail"):
 			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"], "_status": True})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
 		cancelled = set(read_text(os.path.join(self.folder, "cancelled.txt")).split())  # sentences the person cancelled with the x
@@ -927,6 +973,8 @@ class Pill:
 
 		state = status.get("state", "no status")
 		stale = age_seconds(status.get("updatedUtc")) > 4
+		if state in LISTENER_PROBLEM_STATES:
+			self.speak_terminal_notice(state, status)
 		final_turns = [turn for turn in turns if not turn.get("progress") and not turn.get("cancelled")]  # a progress update does not end the thinking state; a cancelled sentence is not pending
 		pending = bool(final_turns) and final_turns[-1]["role"] == "user"
 		working = pending and turns[-1]["role"] == "bot"  # a progress update was given, so the agent is working, not just thinking
@@ -950,10 +998,12 @@ class Pill:
 			colour, label = AMBER, "Loading speech model..."
 		elif state == "no-audio":
 			colour, label = AMBER, "No audio, reconnecting..."
-		elif state in ("stopped", "worker-failed", "setup-problem"):
-			colour, label = RED, {"stopped": "Stopped", "worker-failed": "Worker failed"}.get(state, "Setup needed")
-		elif stale and state == "listening":
-			colour, label = AMBER, "Waiting for the listener..."
+		elif state in LISTENER_PROBLEM_STATES:
+			colour, label = RED, {"idle-timeout": "Idle timeout", "duration-limit": "Duration limit", "worker-failed": "Worker failed", "listener-failed": "Listener failed", "setup-problem": "Setup needed"}.get(state, "Listener failed")
+		elif state == "stopped":
+			colour, label = RED, "Stopped"
+		elif stale and state in ACTIVE_LISTENER_STATES:
+			colour, label = RED, "Listener not responding"
 		else:
 			colour, label = AMBER, "Starting"
 		if self.close_error:
