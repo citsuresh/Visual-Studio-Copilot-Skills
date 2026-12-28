@@ -877,3 +877,8 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** The mailbox stays first and the UI watcher and transcript stay the normal fallback. `Get-AgentHistoryStatus.ps1` is for a silent or unreadable agent.
 - **Rationale:** In one measured live run the history gave the same reply, saw completion within 2 s of the watcher and was not smaller than the watcher plus the last two messages. It does show which tool is running. The log format is internal to Visual Studio.
+
+## 2026-12-28 - Docs-only reliability rules from an agent's observed issues (ui-interaction v34, vs-chat-history v18, agent-orchestrator v56, ui-map v2)
+
+- **Decision:** Added a busy/hung/failed classification (ui-interaction), a handover record template (vs-chat-history), Git staged-set and exit-code/remote-state rules (agent-orchestrator) and alternate-route/selector notes (ui-map). No toolkit change; a log-tail helper was not added.
+- **Rationale:** The toolkit already had bounded defaults, elapsed times and window-not-responding, and the scripts already open logs with shared read; the gaps were guidance. Selectors and gotchas go in the edge's action JSON because the schema has no notes field.

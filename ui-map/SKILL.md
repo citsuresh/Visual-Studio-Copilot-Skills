@@ -5,8 +5,9 @@ description: 'Use a personal local SQLite map of observed UI screens and verifie
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 1`.
+- `CURRENT_SKILL_VERSION = 2`.
 - Changelog:
+  - v2 — Saves a verified alternate route in the same task and records selectors and gotchas with each edge.
   - v1 — Adds a local, context-guarded UI transition map with conservative learning and per-app transfer.
 
 # UI Map
@@ -70,7 +71,11 @@ Only add an edge after observing the transition and verifying the destination st
    python $UiMap result --edge-id <edge_id_from_previous_output> --outcome success --elapsed-ms 820 --tool-calls 1
    ```
 
-5. Record a failure for an existing planned/candidate edge when it fails or reaches a contradictory state; verify the live result and count the action duration/calls. Do not turn uncertain results into success. If the person corrects a route, treat the correction as new evidence, verify each corrected transition and destination, then save it using step 4. Preserve contradicted edges as history; failures increase their estimated cost. Do not delete paths merely because they are old or unused.
+   Put the selector that worked (for example `automationId`, `controlType`) and any gotcha (for example
+   "needs a second click", "appears after 2 s") as extra keys in the `--action` JSON. If you meet a second
+   verified way to reach the same destination during the task, add it as its own edge and result now; do not wait
+   for a later run.
+5. Record a failure for an existing planned/candidate edge when it fails or reaches a contradictory state; verify the live result and count the action duration/calls. Do not turn uncertain results into success. When a recorded route fails, re-inspect the live UI, find the working route, and persist that correction (new edge plus success) in the same task. If the person corrects a route, treat the correction as new evidence, verify each corrected transition and destination, then save it using step 4. Preserve contradicted edges as history; failures increase their estimated cost. Do not delete paths merely because they are old or unused.
 6. Report the route as a known route, not a guaranteed optimum. When evaluating whether the map helps, compare repeated runs of the same low-risk task: tool/executor calls, elapsed time, task success, and recovery when the UI differs. Do not claim improvement without those measurements.
 
 ## Transfer an app map

@@ -5,13 +5,15 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 33`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 34`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v34 - Adds a busy, hung or failed classification so a stalled window fails fast with elapsed time and one next step.
+    No retry loops: one retry after about 3 seconds for a hung window, then stop and report.
   - v33 - Clarifies guarded input cleanup and separate indicator, focus and pointer restoration.
     Reuses existing helpers and documents kind-only cursor-session ownership limits.
   - v32 - Adds a conditional UI-map learn/reuse lifecycle for navigation callers.
@@ -584,6 +586,23 @@ use it while an agent is typing. It is a standalone check; the quiet-keyboard wa
   after scrolling. A dead or closed hwnd returns `window-gone` on current builds (older builds:
   `window-not-responding` from the shared responsiveness check). Narrow ambiguous matches/scopes
   rather than choosing one silently.
+
+### Busy, hung or failed: classify before retrying
+
+Fail fast and say which case it is. Every report includes the verb, hwnd and pid, `elapsedMs` (or your own
+measured time) and one next step. Keep waits bounded: pass `--maxNodes` and `--maxDurationMs` to inspection
+verbs and a finite `--timeout` to waits. Never loop on a failure.
+
+| Observed | Meaning | Action |
+| --- | --- | --- |
+| `window-not-responding` | The window exists but is hung. | Retry once after about 3 seconds. If it repeats, stop and report; do not click or type. |
+| `window-gone` | The window or hwnd no longer exists. | `list-windows --processName <name>` for the current hwnd, then a fresh screenshot. |
+| Inspection returns, but a Stop button, spinner or busy cursor shows | The app is responsive but busy. | Wait with a bounded poll for the busy marker to clear, then report if it does not. |
+| `timeout` from a wait | The condition did not occur in time. | Report the condition and elapsed time. Inspect once; do not extend the wait silently. |
+| `element-not-found`, `ambiguous-match`, `stale-context` | An automation or selector failure, not a busy app. | Re-inspect narrowly (`--nameContains`, `--controlType`) once, then report. |
+
+In-flight provider calls cannot be interrupted, so a hung window can still hold one call until the process
+timeout. Treat a call that takes far longer than its bounds as a hung window.
 
 ### Electron and opaque windows: probe deep, then screenshot-first
 

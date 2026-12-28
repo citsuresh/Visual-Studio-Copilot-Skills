@@ -5,11 +5,12 @@ description: 'Search and read local Visual Studio Copilot Chat history through t
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 17`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 18`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v18 - Adds a handover record template so branch, commit, tests, processes, artifact paths, cleanup and skill versions survive compaction.
   - v17 - Usage, statistics and file lists now include chats that exist only in `session-state` folders. Needs VsChatHistoryToolkit `VERSION` 4; context compaction and unattributed usage are shown separately, files come from edit tools only, and `events` keeps longer lists of large logs.
   - v16 - Finds and reads chats that newer Visual Studio builds no longer add to `session-store.db`. Needs VsChatHistoryToolkit `VERSION` 3, which also reads the `session-state` folders for `search`, `sessions`, `show`, `turns`, `checkpoints`, `events`, `rollup` and `doctor`; usage, statistics, `files` and CLI rename still cover the database only.
   - v15 - Explains how to recall a spoken (live chat) conversation: it is not stored as chat messages but as tool calls in the chat's raw event log, between `LIVE CHAT STARTED` and `LIVE CHAT ENDED` markers, so the skill now reads those tool calls and shows them as one dialogue. No command changed.
@@ -286,6 +287,24 @@ requests only); add `--by-turn` to find the expensive turns (at most 100 turns; 
 rank chats by cost use `usage-top --from <date>` (then `usage <id>` on the top few). For all chats together use the `usage` section of `stats` (by model and month).
 
 **Recall a spoken (live chat) conversation.** The `live-chat` skill runs a spoken conversation next to the chat, and it is not stored as chat messages: the person's sentences are the output of `Wait-UserTurn.ps1` tool calls and the agent's spoken replies are the `-Text` argument of `Speak-InPill.ps1` tool calls, each with a timestamp, inside the chat's raw event log (`%LOCALAPPDATA%\Microsoft\VisualStudio\CopilotCli\session-state\<session_id>\events.jsonl`, updated live and often over 100 MB: never read it whole; filter by time or text). The CLI does not return tool results and `session-store.db` lags behind that log or omits the chat, so `search` can miss them. To find and read one: (1) look for the markers the agent wrote in its replies, `LIVE CHAT STARTED id=<id> utc=<time>` and `LIVE CHAT ENDED id=<id> from <time> to <time>` (`search "LIVE CHAT STARTED"`, or search the log text), which give the time window; (2) in that window take the `tool.execution_start` events that run `Speak-InPill.ps1` (the text after `-Text` is the agent's reply) and the `tool.execution_complete` events of the `Wait-UserTurn.ps1` calls (each output line is one sentence of the person), inspecting the event's field names first, since only the names, not their contents, are described here; (3) present them in time order as a plain dialogue, noting other main-chat tool calls made meanwhile only when they matter, because the main chat keeps working in parallel while the conversation runs. The repo's `.live-chat\user_turns.jsonl`, `assistant_turns.jsonl` and `sessions.jsonl` are a copy of the same conversation (line = `{"utc","text"}`) and a fallback. Quote only short excerpts; spoken conversations are as confidential as chat text.
+
+## Handover record (when asked to write a handover, or before a long chat is compacted)
+
+A handover is read by a chat that has none of this context, so write facts, not narrative. Re-check each fact
+right before writing (`git rev-parse --abbrev-ref HEAD`, `git rev-parse --short HEAD`, `git status --short`,
+`Test-Path`, `Get-Process -Id`); never copy it from memory. Keep it under about 40 lines.
+
+- **Repo state:** repository path, branch, HEAD short id, ahead/behind, and the list of uncommitted files.
+  Say which files are the task's and which were already dirty.
+- **Tests:** commands run with pass/fail counts, and the outstanding or never-run tests by name.
+- **Processes:** PID with start time for every listener, worker or server still running, and who stops it.
+- **Artifacts:** one absolute path each, with `exists: yes` checked just now. Keep shared files under the temp
+  folder, `C:\ProgramData` or `%USERPROFILE%\.copilot`; a worker chat cannot see new folders under `%LOCALAPPDATA%` or `%APPDATA%`.
+- **Cleanup:** what is already removed and what is left (temp folders, locks, indicators, listeners).
+- **Active versions:** each skill's `CURRENT_SKILL_VERSION` and the verified toolkit executable paths (with
+  their `.built-version` where present), so a later chat does not trust a stale value. Check versions once per session.
+- **Evidence level:** tag every conclusion as `verified` (observed in this session), `source` (read from code or
+  docs, not run), `assumed` or `untested`. Never promote an item to `verified` without having run the check.
 
 ## Renaming (writes; only when the user asks)
 

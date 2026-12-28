@@ -6,8 +6,8 @@
       "whatsNew": "The timeline also shows route events that agent-orchestrator writes into a channel's log."
     },
     "agent-orchestrator": {
-      "version": 55,
-      "whatsNew": "Fixes -WaitReply being silently skipped with -Bootstrap; a wait that is skipped is now reported in ReplyNote."
+      "version": 56,
+      "whatsNew": "Adds explicit Git rules before approving a commit: verify the exact staged set, and judge success by exit code and remote state, not stderr."
     },
     "install-skills": {
       "version": 1,
@@ -30,20 +30,20 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 33,
-      "whatsNew": "Clarifies guarded input cleanup and separate indicator, focus and pointer restoration."
+      "version": 34,
+      "whatsNew": "Adds a busy, hung or failed classification so a stalled window fails fast with elapsed time and one next step."
     },
     "ui-map": {
-      "version": 1,
-      "whatsNew": "Adds a local, context-guarded UI transition map with conservative learning and per-app transfer."
+      "version": 2,
+      "whatsNew": "Saves a verified alternate route in the same task and records selectors and gotchas with each edge."
     },
     "ui-navigation-orchestrator": {
       "version": 9,
       "whatsNew": "Makes the shared guarded input and finally-cleanup lifecycle explicit for navigation."
     },
     "vs-chat-history": {
-      "version": 17,
-      "whatsNew": "Usage, statistics and file lists now include chats that exist only in session-state folders."
+      "version": 18,
+      "whatsNew": "Adds a handover record template so branch, commit, tests, processes, artifact paths, cleanup and skill versions survive compaction."
     },
     "vs-copilot-chat-voice": {
       "version": 1,

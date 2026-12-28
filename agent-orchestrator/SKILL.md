@@ -5,7 +5,7 @@ description: 'Drive and supervise a Copilot chat agent running in a *different* 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 55`. This is this file's own version, used to detect when the globally
+- `CURRENT_SKILL_VERSION = 56`. This is this file's own version, used to detect when the globally
   installed copy at `%USERPROFILE%\.copilot\skills\agent-orchestrator\SKILL.md` is behind the
   source-of-truth copy in this repo at
   `<skills repo>\agent-orchestrator\SKILL.md` (the clone path is in
@@ -951,9 +951,15 @@ For any implementation task assigned to the other agent, expect and drive this p
    - Rebuild (`dotnet build`, clearing `DOTNET_ROOT` first) and confirm 0 warnings/0 errors.
    - For nuget/restore-related changes, force a fresh restore (delete `obj/`, `dotnet restore`)
      rather than trusting an incremental "up-to-date" restore.
-6. Approve the final commit/push via Step 4.
+6. Approve the final commit/push via Step 4. Before it runs, list the exact staged set with
+   `git diff --cached --name-only` and compare it with the approved files; stage named paths only, never
+   `git add -A`, and leave unrelated working-tree changes unstaged and untouched.
 7. Confirm the commit landed: `git log --oneline -n <few>` and `git log origin/main..HEAD
    --oneline` (empty output = fully pushed/synced).
+   Judge a git command by its exit code (`$LASTEXITCODE`) and then by repository state, never by stderr
+   alone: `git push` and `git commit` write progress to stderr on success. After a push, compare
+   `git rev-parse HEAD` with `git rev-parse @{u}` (or `git ls-remote origin <branch>`). A non-zero exit code
+   or an unchanged remote id is a failure to report, even when the output looks quiet.
 
 ## Step 6 — Track and close out backlog items
 
