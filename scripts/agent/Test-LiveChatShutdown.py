@@ -71,6 +71,13 @@ class ShutdownTests(unittest.TestCase):
         self.assertTrue(result['allStopped'])
         self.assertEqual(result['ends'], 2)
 
+    def test_missing_pointer_ignores_finished_conversations(self):
+        result = self.run_scenario('other-ended')
+        self.assertFalse(result['refused'])
+        self.assertTrue(result['allStopped'])
+        self.assertEqual(result['ends'], 2)
+        self.assertFalse(result['refusedAgain'])
+
     def test_closure_stops_in_flight_speech_and_refuses_later_speech_without_audio(self):
         result = self.run_scenario('in-flight')
         self.assertTrue(result['parentStopped'])
@@ -212,6 +219,12 @@ try {
         [IO.File]::WriteAllText($sessions, (($started | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n") + "`n")
         [IO.File]::WriteAllText((Join-Path $folder 'transcript.txt'), 'preserved transcript')
         if ($Scenario -eq 'missing-pointer') { Remove-Item -LiteralPath $pointer }
+        if ($Scenario -eq 'other-ended') {
+            Remove-Item -LiteralPath $pointer
+            $other = Join-Path $owner '.live-chat\finished-chat'
+            New-Item -ItemType Directory $other | Out-Null
+            [IO.File]::WriteAllText((Join-Path $other 'sessions.jsonl'), '{"event":"started","id":"old"}' + "`n" + '{"event":"ended","id":"old"}' + "`n")
+        }
         if ($Scenario -in @('pid-reuse','foreign-folder')) {
             $path = Join-Path $folder 'speaker-process.json'
             $record = Get-Content $path -Raw | ConvertFrom-Json
@@ -221,7 +234,7 @@ try {
         }
         $refused = $false
         try {
-            if ($Scenario -eq 'missing-pointer') { & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner | Out-Null }
+            if ($Scenario -in @('missing-pointer','other-ended')) { & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner | Out-Null }
             else { & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner -Data $folder | Out-Null }
         } catch { $refused = $true }
         $ends = @(Get-Content $sessions | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object event -eq 'ended').Count
@@ -230,7 +243,11 @@ try {
             & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner -Data $folder | Out-Null
             $endsAgain = @(Get-Content $sessions | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object event -eq 'ended').Count
         }
-        $result = @{refused=$refused;outsiderAlive=(-not $speaker.HasExited);allStopped=(@($children | Where-Object { -not $_.HasExited }).Count -eq 0);ends=$ends;endsAgain=$endsAgain;pointer=(Test-Path -LiteralPath $pointer);closed=(Test-Path -LiteralPath (Join-Path $folder 'closed.flag'));transcriptPreserved=([IO.File]::ReadAllText((Join-Path $folder 'transcript.txt')) -eq 'preserved transcript');legacyStatus=(Test-Path -LiteralPath (Join-Path $owner '.live-chat\status.json'))}
+        $refusedAgain = $false
+        if ($Scenario -eq 'other-ended') {
+            try { & (Join-Path $Scripts 'Stop-LiveChat.ps1') -Owner $owner | Out-Null } catch { $refusedAgain = $true }
+        }
+        $result = @{refusedAgain=$refusedAgain;refused=$refused;outsiderAlive=(-not $speaker.HasExited);allStopped=(@($children | Where-Object { -not $_.HasExited }).Count -eq 0);ends=$ends;endsAgain=$endsAgain;pointer=(Test-Path -LiteralPath $pointer);closed=(Test-Path -LiteralPath (Join-Path $folder 'closed.flag'));transcriptPreserved=([IO.File]::ReadAllText((Join-Path $folder 'transcript.txt')) -eq 'preserved transcript');legacyStatus=(Test-Path -LiteralPath (Join-Path $owner '.live-chat\status.json'))}
     }
     Write-Output ('RESULT:' + ($result | ConvertTo-Json -Compress))
 } finally {

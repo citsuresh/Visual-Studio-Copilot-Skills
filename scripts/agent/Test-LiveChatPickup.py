@@ -71,6 +71,14 @@ class PickupOrderingTests(unittest.TestCase):
 
         self.assertNotEqual(pill.item_order_signature([first, second]), pill.item_order_signature([second, first]))
 
+    def test_problem_card_keeps_its_time_order_before_a_later_notice(self):
+        notice = {"role": "bot", "utc": "2026-01-01T00:00:02.000Z", "text": "notice"}
+        problem = {"role": "bot", "utc": "2026-01-01T00:00:01.000Z", "text": "Problem", "_status": True, "problem": True}
+
+        ordered = pill.order_items_for_display([notice, problem], [])
+
+        self.assertEqual([turn["text"] for turn in ordered], ["Problem", "notice"])
+
     def test_pickup_events_do_not_reorder_cancelled_cards(self):
         cancelled = self.user("2026-01-01T00:00:01.000Z", "cancelled", "t1", cancelled=True)
         ordinary = {"role": "bot", "utc": "2026-01-01T00:00:02.000Z", "text": "reply"}

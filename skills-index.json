@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 10,
-      "whatsNew": "Stops after one hour without recognized user speech by default; the total runtime limit is opt-in, and terminal reasons are surfaced in the pill and waiter."
+      "version": 11,
+      "whatsNew": "Stops cleanly after the window was already closed, even with several conversation folders."
     },
     "project-memory-management": {
       "version": 3,

@@ -125,7 +125,7 @@ def order_items_for_display(items, pickup_events, frozen_order=None):
 
 	def display_key(index_turn):
 		index, turn = index_turn
-		if turn.get("_status"):
+		if turn.get("_status") and not turn.get("problem"):
 			return (2, turn.get("utc", ""), 0, 0, index)
 		pickup = pickup_by_turn.get(turn.get("turnId")) if turn.get("role") == "user" and not turn.get("cancelled") else None
 		if pickup and pickup["turnUtc"] == turn.get("utc"):
@@ -514,12 +514,16 @@ class Pill:
 	def update_buttons(self):
 		for button, name, draw in ((self.mic_btn, "mic-muted.flag", self.draw_mic), (self.voice_btn, "voice-muted.flag", self.draw_speaker)):
 			muted = os.path.exists(self.flag_path(name))
-			if getattr(button, "drawn_muted", None) == muted:
+			stopped = getattr(self, "stopped", False)
+			if getattr(button, "drawn_state", None) == (muted, stopped):
 				continue
-			button.drawn_muted = muted
+			button.drawn_state = (muted, stopped)
 			button.delete("all")
-			button.create_oval(1, 1, 31, 31, fill=("#4a2326" if muted else "#25402f"), outline=("#a04048" if muted else "#2f6b47"))
-			draw(button, "#ffb4b4" if muted else USER_TEXT)
+			fill, outline, glyph = ("#4a2326", "#a04048", "#ffb4b4") if muted else ("#25402f", "#2f6b47", USER_TEXT)
+			if stopped:
+				fill, outline, glyph = BG, MUTED, MUTED
+			button.create_oval(1, 1, 31, 31, fill=fill, outline=outline)
+			draw(button, glyph)
 			if muted:
 				button.create_line(9, 9, 23, 23, fill=BG, width=5)
 				button.create_line(9, 9, 23, 23, fill="#ff6b72", width=2)
@@ -956,7 +960,7 @@ class Pill:
 		if status.get("state") == "checking" and status.get("detail"):
 			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Setup: " + status["detail"], "_status": True})
 		if status.get("state") in LISTENER_PROBLEM_STATES and status.get("detail"):
-			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"], "_status": True})
+			items.append({"role": "bot", "utc": status.get("updatedUtc", ""), "text": "Problem: " + status["detail"], "_status": True, "problem": True})
 		handled = read_text(os.path.join(self.folder, "handled.txt"))  # written by Wait-UserTurn.ps1: the last sentence the agent has picked up
 		cancelled = set(read_text(os.path.join(self.folder, "cancelled.txt")).split())  # sentences the person cancelled with the x
 		queued_count = 0
@@ -980,6 +984,7 @@ class Pill:
 		working = pending and turns[-1]["role"] == "bot"  # a progress update was given, so the agent is working, not just thinking
 		self.busy_word = "Working" if working else "Thinking"
 		silent = float(status.get("silentSeconds") or 0.0)
+		self.stopped = state in LISTENER_PROBLEM_STATES or state == "stopped"
 		self.update_buttons()
 		if state == "checking":
 			colour, label = AMBER, "Checking setup..."

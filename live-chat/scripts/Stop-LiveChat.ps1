@@ -11,13 +11,33 @@ $pointerFile = Join-Path $env:USERPROFILE '.copilot\live-chat\active.json'
 $active = if (Test-Path -LiteralPath $pointerFile) { Get-Content -LiteralPath $pointerFile -Raw | ConvertFrom-Json } else { $null }
 # Do not use $data as a local: PowerShell would overwrite the public $Data parameter.
 $folder = $Data
+function Test-LiveChatPending([string]$Path) {  # an unfinished session or a live process that this folder owns
+    $open = @{}
+    foreach ($line in Get-Content -LiteralPath (Join-Path $Path 'sessions.jsonl') -ErrorAction SilentlyContinue) {
+        try { $entry = $line | ConvertFrom-Json } catch { continue }
+        if ($entry.event -eq 'started') { $open[$entry.id] = $true }
+        elseif ($entry.event -eq 'ended') { $open.Remove($entry.id) }
+    }
+    if ($open.Count) { return $true }
+    foreach ($role in @('speaker','worker','listener','acknowledger','pill')) {
+        try { $process = Get-LiveChatOwnedProcess -Folder $Path -Role $role } catch { continue }  # a reused PID or foreign record is not this folder's process
+        if ($process) { $process.Dispose(); return $true }
+    }
+    return $false
+}
 if (-not $folder -and $active -and $active.owner -and [IO.Path]::GetFullPath($active.owner) -eq $Owner) { $folder = $active.dataFolder }
 if (-not $folder) {
     $root = Join-Path $Owner '.live-chat'
     $candidates = @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'sessions.jsonl') })
     if ($candidates.Count -eq 1) { $folder = $candidates[0].FullName }
     elseif (Test-Path -LiteralPath (Join-Path $root 'sessions.jsonl')) { $folder = $root }
-    elseif ($candidates.Count -gt 1) { throw 'More than one conversation folder exists without an active pointer. Specify -Data; no process was terminated.' }
+    elseif ($candidates.Count -gt 1) {
+        # Closing the window removes the pointer, so finished conversations must not block a later stop.
+        $pending = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { Test-LiveChatPending $_.FullName })
+        if ($pending.Count -gt 1) { throw 'More than one conversation folder has an open session or owned process. Specify -Data; no process was terminated.' }
+        if (-not $pending.Count) { Write-Output 'LIVE CHAT STOPPED: no session is open and no owned process is running.'; return }
+        $folder = $pending[0].FullName
+    }
     else { Write-Output 'LIVE CHAT STOPPED: no recorded session or owned processes.'; return }
 }
 $folder = [IO.Path]::GetFullPath($folder)
