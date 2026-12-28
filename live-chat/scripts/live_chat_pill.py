@@ -165,7 +165,7 @@ LISTENER_PROBLEM_STATES = {"idle-timeout", "duration-limit", "worker-failed", "l
 AGENT_AWAY_SECONDS = 30
 
 
-def agent_away_text(folder, status):
+def agent_away_text(folder, status, auto_speaking=False):
 	"""How long the agent has been out of sight, or None while it is waiting, speaking or was seen recently.
 	The files cannot tell a busy agent from one whose turn has ended, so only the time is reported."""
 	def file_age(name):
@@ -174,7 +174,7 @@ def agent_away_text(folder, status):
 		except OSError:
 			return None
 	waiting = file_age("listening.flag")
-	if (waiting is not None and waiting < 4) or file_age("speaker.pid") is not None:
+	if (waiting is not None and waiting < 4) or (not auto_speaking and file_age("speaker.pid") is not None):
 		return None
 	started = age_seconds(status.get("startedUtc"))
 	seen = file_age("agent-seen.txt")
@@ -592,6 +592,7 @@ class Pill:
 		self.menu_text = card[1] if card else None
 		self.menu.entryconfig(0, state="normal" if card else "disabled")
 		self.menu.tk_popup(event.x_root, event.y_root)
+		return "break"  # the window's binding also covers every child, so the menu would open a second time
 
 	def card_at(self, x, y):
 		"""The finished card under a point of the canvas widget, or None."""
@@ -1038,7 +1039,7 @@ class Pill:
 			utc = "" if value is None else str(value)
 			occurrences[utc] = occurrences.get(utc, 0) + 1
 			users.append({"role": "user", "utc": utc, "text": row.get("text", ""), "turnId": "%s#%d" % (utc, occurrences[utc])})
-		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
+		bots = [{"role": "bot", "utc": row.get("utc", ""), "text": row.get("text", ""), "progress": bool(row.get("progress")), "auto": bool(row.get("auto"))} for row in read_jsonl(os.path.join(self.folder, "assistant_turns.jsonl"))]
 		turns = [turn for turn in sorted(users + bots, key=lambda turn: turn["utc"]) if turn["utc"] > self.hidden_before]
 		items = turns + [marker for marker in self.session_markers() if marker["utc"] > self.hidden_before]  # display projection preserves transcript rows and session chronology
 		if status.get("state") == "checking" and status.get("detail"):
@@ -1065,7 +1066,8 @@ class Pill:
 			self.speak_terminal_notice(state, status)
 		final_turns = [turn for turn in turns if not turn.get("progress") and not turn.get("cancelled")]  # a progress update does not end the thinking state; a cancelled sentence is not pending
 		pending = bool(final_turns) and final_turns[-1]["role"] == "user"
-		working = pending and turns[-1]["role"] == "bot"  # a progress update was given, so the agent is working, not just thinking
+		agent_cards = [turn for turn in turns if turn["role"] == "bot" and not turn.get("auto")]  # the automatic "noted" says nothing about the agent
+		working = pending and bool(agent_cards) and bool(agent_cards[-1].get("progress"))  # a progress update was given, so the agent is working, not just thinking
 		self.busy_word = "Working" if working else "Thinking"
 		silent = float(status.get("silentSeconds") or 0.0)
 		self.stopped = state in LISTENER_PROBLEM_STATES or state == "stopped"
@@ -1082,9 +1084,11 @@ class Pill:
 				colour, label = AMBER, "Heard you, finishing..."
 			else:
 				colour, label = GREEN, "Listening"
-			away = agent_away_text(self.folder, status)
+			away = agent_away_text(self.folder, status, bool(bots) and bots[-1]["auto"])
 			if away:
-				if pending:
+				if queued_count:  # nobody is picking this up, so do not look busy
+					colour, label = AMBER, "Not picked up \u00b7 %s" % away
+				elif pending:
 					label = "%s \u00b7 %s" % (label.rstrip("."), away)
 				else:
 					colour, label = AMBER, "Mic on \u00b7 %s" % away
@@ -1127,7 +1131,7 @@ class Pill:
 			self.rebuild(items, "Say something. I am listening." if colour == GREEN else "", pending)
 			if self.page_end is not None:
 				at_bottom = False  # while reading an earlier page the view stays where it is
-		self.sync_tail(pending, live_text)
+		self.sync_tail(pending and not (away and queued_count), live_text)
 		speaking = read_json(os.path.join(self.folder, "speaking.json"))
 		self.update_highlight(speaking)
 		self.update_voice_level(speaking)

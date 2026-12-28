@@ -899,6 +899,11 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** The waiter and the agent's own spoken replies write `agent-seen.txt`; after 30 s without either, the pill title says "agent seen N ago". The acknowledger's automatic reply does not count.
 - **Rationale:** The files cannot tell a busy agent from one whose turn has ended, so only the elapsed time is claimed. The waiting count is hidden meanwhile because both do not fit in the title.
 
+## 2026-12-28: live-chat v15 does not look busy when nobody is picking up
+
+- **Decision:** While the agent has not been seen for 30 s, an unanswered sentence shows "Not picked up" with no Thinking or Working card, and the automatic reply says to type in the chat. The automatic reply never counts as agent progress. The 30 s threshold stays.
+- **Rationale:** Live testing showed "Noted" followed by "Working" after the agent's turn had ended. Speech cannot wake the agent, and a shorter threshold would flag ordinary long steps.
+
 ## 2026-12-28: ui-interaction v35, faster search and a pattern-only click
 
 - **Decision:** Use find-first or find-all when a control's name is known. The toolkit's filtered inspect reads name and type for every node and full details only for returned nodes. `click --background true` presses through a UI Automation pattern only, is opt-in, and needs the `ui.click.background.v1` capability; it keeps the same quiet-keyboard rules as a normal click.

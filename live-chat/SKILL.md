@@ -5,10 +5,11 @@ description: 'Optional spoken two-way conversation with the person at the machin
 
 # Live chat (spoken conversation)
 
-**CURRENT_SKILL_VERSION = 14**
+**CURRENT_SKILL_VERSION = 15**
 
 Changelog:
 
+- v15 - The right-click menu no longer opens a second time. While the agent has not been seen, an unanswered sentence shows "Not picked up" and the automatic reply says to type in the chat.
 - v14 - Copy a card's text with the icon shown while the mouse is over it, or from its right-click menu.
 - v13 - The pill title shows how long ago the agent was last seen. After 30 s without the agent waiting or speaking, it says so instead of showing a plain Listening.
 - v12 - A process ID reused by another program, for example after a restart, no longer blocks Stop; that process is left running.

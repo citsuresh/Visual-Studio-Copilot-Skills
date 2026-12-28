@@ -123,6 +123,7 @@ try {
         if ($TerminalNotice) { Assert-LiveChatTerminalNotice -Folder $Folder } else { Assert-LiveChatOpen -Folder $Folder }
         $entry = [ordered]@{ utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); text = $Text }
         if ($Progress) { $entry.progress = $true }
+        if ($Auto) { $entry.auto = $true }
         Set-AgentSeen
         [IO.File]::AppendAllText((Join-Path $Folder 'assistant_turns.jsonl'), ($entry | ConvertTo-Json -Compress) + "`n", (New-Object Text.UTF8Encoding($false)))
         if (Test-Path -LiteralPath (Join-Path $Folder 'voice-muted.flag')) { Write-Output 'Voice muted: shown in the pill only.'; return }

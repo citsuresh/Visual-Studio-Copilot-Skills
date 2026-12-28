@@ -172,6 +172,20 @@ class CopyCardTests(unittest.TestCase):
                 window.root.destroy()
 
 
+    def test_a_right_click_opens_the_menu_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+            try:
+                window.root.update()
+                with patch.object(window.menu, "tk_popup") as popup:
+                    window.canvas.event_generate("<Button-3>", x=1, y=1)
+                    window.root.update()
+                self.assertEqual(popup.call_count, 1)
+            finally:
+                window.root.destroy()
+
+
 class AgentStateTests(unittest.TestCase):
     def away(self, started_ago, **file_ages):
         with tempfile.TemporaryDirectory() as folder:
@@ -195,6 +209,28 @@ class AgentStateTests(unittest.TestCase):
 
     def test_activity_from_an_earlier_session_does_not_count(self):
         self.assertEqual(self.away(60, agent_seen_txt=900), "agent not seen yet")
+
+
+    def test_an_unanswered_sentence_with_an_absent_agent_does_not_look_busy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def put(name, text):
+                (Path(folder) / name).write_text(text, encoding="utf-8")
+            stamp = lambda ago: (datetime.now(timezone.utc) - timedelta(seconds=ago)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            put("status.json", '{"state": "listening", "startedUtc": "%s", "updatedUtc": "%s"}' % (stamp(600), stamp(0)))
+            put("handled.txt", stamp(300))
+            put("user_turns.jsonl", '{"utc": "%s", "text": "hello"}\n' % stamp(20))
+            put("assistant_turns.jsonl", '{"utc": "%s", "text": "Saved.", "progress": true, "auto": true}\n' % stamp(10))
+            put("speaker.pid", "1")
+            put("agent-seen.txt", "x")
+            os.utime(Path(folder) / "agent-seen.txt", (time.time() - 150,) * 2)
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+            try:
+                window.tick_body()
+                self.assertEqual(window.state.cget("text"), "Not picked up \u00b7 agent seen 2 min ago")
+                self.assertIsNone(window.think_item)
+            finally:
+                window.root.destroy()
 
 
 if __name__ == "__main__":

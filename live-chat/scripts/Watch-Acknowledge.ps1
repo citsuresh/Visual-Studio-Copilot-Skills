@@ -36,7 +36,10 @@ while ($true) {
 			$agentListening = (Test-Path $listening) -and (((Get-Date) - (Get-Item $listening).LastWriteTime).TotalSeconds -lt 4)
 			$speaking = Test-Path (Join-Path $Folder 'speaker.pid')
 			if (-not $replied -and -not $agentListening -and -not $speaking) {
-				& $speak -Progress -Auto -Folder $Folder -Text $phrases[$n % $phrases.Count]
+				$seen = Join-Path $Folder 'agent-seen.txt'
+				$away = -not (Test-Path $seen) -or ((Get-Date) - (Get-Item $seen).LastWriteTime).TotalSeconds -gt 30
+				$text = if ($away) { 'Saved. If nothing happens, type in the chat to wake the agent.' } else { $phrases[$n % $phrases.Count] }
+				& $speak -Progress -Auto -Folder $Folder -Text $text
 				$n++
 			}
 		}
