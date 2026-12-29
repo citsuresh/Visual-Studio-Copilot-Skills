@@ -934,3 +934,8 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** The script's parameters are named `$AgentCursorCli...`, with aliases for the former names.
 - **Rationale:** Dot-sourcing creates them in the caller's scope. In one Copilot run, `$restore = Restore-AgentUserFocus` failed because `$Restore` was a switch; the restore ran but its result was lost.
 - **Alternative rejected:** Removing the variables after loading would delete a caller's own variable of the same name.
+
+## 2026-12-29 - vs-chat-history v19: refs and request breakdowns
+
+- **Decision:** Document `refs` and the new `usage-breakdown` keys, and tell the agent that an empty `refs` result and `unknown` values are not evidence of absence.
+- **Rationale:** Visual Studio stopped writing `session-store.db` on one machine (observed 2026-12-14), so these values come from session logs, where commit information is often missing.

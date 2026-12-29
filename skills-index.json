@@ -42,8 +42,8 @@
       "whatsNew": "Makes the shared guarded input and finally-cleanup lifecycle explicit for navigation."
     },
     "vs-chat-history": {
-      "version": 18,
-      "whatsNew": "Adds a handover record template so branch, commit, tests, processes, artifact paths, cleanup and skill versions survive compaction."
+      "version": 19,
+      "whatsNew": "Finds chats by commit or work item and breaks usage down by effort, initiator and finish reason."
     },
     "vs-copilot-chat-voice": {
       "version": 1,

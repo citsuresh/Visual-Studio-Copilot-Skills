@@ -5,11 +5,12 @@ description: 'Search and read local Visual Studio Copilot Chat history through t
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 18`. Compare against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 19`. Compare against the source-of-truth copy at
   `<skills repo>\vs-chat-history\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a session (Step 0).
 - Changelog:
+  - v19 - Finds chats by commit or work item and breaks usage down by effort, initiator and finish reason. Needs VsChatHistoryToolkit `VERSION` 6, which adds `chathistory refs` and reads those request values from the session logs, so recent chats are covered too.
   - v18 - Adds a handover record template so branch, commit, tests, processes, artifact paths, cleanup and skill versions survive compaction.
   - v17 - Usage, statistics and file lists now include chats that exist only in `session-state` folders. Needs VsChatHistoryToolkit `VERSION` 4; context compaction and unattributed usage are shown separately, files come from edit tools only, and `events` keeps longer lists of large logs.
   - v16 - Finds and reads chats that newer Visual Studio builds no longer add to `session-store.db`. Needs VsChatHistoryToolkit `VERSION` 3, which also reads the `session-state` folders for `search`, `sessions`, `show`, `turns`, `checkpoints`, `events`, `rollup` and `doctor`; usage, statistics, `files` and CLI rename still cover the database only.
@@ -175,6 +176,9 @@ names are `snake_case`. Every success has `ok`, `command`, `coverage` and `trunc
 | `chathistory files <id> [--limit N]` | files a chat edited or created | `recorded`, `files[]`: `file_path`, `tool_name` (`edit`/`create`), `turn_index`, `first_seen_at` |
 | `chathistory files --path <text> [--limit N]` | which chats touched a file whose path contains the text (ASCII case-insensitive) | `sessions[]`: session id, title, file count, last turn; newest first |
 | `chathistory usage-top [--from DATE] [--to DATE] [--by requests\|tokens\|aiu\|credits] [--limit N]` | rank chats by usage in a period (default by `nano_aiu`) | `sessions[]`: `session_id`, `title`, `requests`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `nano_aiu`, `last_at` |
+| `chathistory usage-breakdown [--from DATE] [--to DATE] [--repo TEXT] [--model TEXT] [--group-by day,repo,model,effort,initiator,finish_reason] [--limit N]` | usage totals grouped by any of those keys (default `day,repo,model`) | `total` and `rows[]` with the grouped keys, `requests`, `nano_aiu`, `credits`, `input_tokens`, `output_tokens`, `chats`, `incomplete_requests`, `content_filtered` |
+| `chathistory refs <id>` | what one chat worked on, from its session log | `recorded`, `branches[]`, `commits[]`, `work_items[]` |
+| `chathistory refs --commit <sha>` or `--work-item <number>` `[--limit N]` | which chats had that head commit (7 or more hex characters) or used that work item | `sessions[]`: `session_id`, `title`, `last_at`; newest first |
 | `chathistory schema` | metadata-only schema diagnostic; works even when other commands fail with `schema_mismatch` (reads no chats, titles or messages) | `schema_version`, `user_version`, `tables[]` with `columns[]` (`name`, `type`, `not_null`, `primary_key`) |
 | `chathistory doctor` | read-only health report of the store (deletes nothing) | row and folder counts, rows without a folder, folders without a row, chats without turns or usage, the 10 largest event logs; counts are omitted (and `truncated` set) when the folder listing fails |
 | `chathistory events <id>` | what happened inside one chat, from its event log (never prints message text, tool arguments or paths) | `scan` (`complete`), `event_counts[]`, `tools[]`, `permission_kinds[]`, `skills[]`, `aborts`, `subagents_started`, `compaction_count`, `compactions[]` (prompt size before and after, trigger, limit), `shutdowns[]` (newest 10 of `shutdown_count`, cumulative values: premium requests, `nano_aiu`, lines changed, context breakdown, per-model requests and cost), `note` (what was cut) |
@@ -272,6 +276,17 @@ summaries); read turns only for details the checkpoints lack.
 **Count or overview.** `stats` (top 25 per group; check `truncated`).
 
 **Which chat touched a file.** `files --path <part of the path>`, then `show <id>` on the best hit.
+
+**Which chat worked on a commit or work item.** `refs --commit <sha>` or `refs --work-item <number>`, then
+`show <id>`. Only the head commit at chat start, resume or context change is recorded, and many newer
+logs record none, so an empty result does not prove that no chat worked on it: then try `search` or
+`files --path`. Work items come only from tool calls that named one.
+
+**Usage by effort, initiator or finish reason.** `usage-breakdown --group-by effort` (or `initiator`,
+`finish_reason`), with `--from`/`--to` for a period. `unknown` means nothing recorded the value and
+`other` is a value that is not a plain token; report both as they are. `content_filtered` is absent
+when the flag was not recorded, which is not the same as zero. Compaction and unattributed usage are
+in `total` but in no row, so rows need not add up to it.
 `files <id>` lists what one chat changed. Only edits and creations made through the chat's tools are
 recorded, so reads, and changes made outside the chat, are not.
 
