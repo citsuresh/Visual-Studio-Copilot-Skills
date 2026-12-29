@@ -30,12 +30,12 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 36,
-      "whatsNew": "Looks in ui-map before any UI interaction and saves what it verifies while exploring."
+      "version": 37,
+      "whatsNew": "Saves the screen to ui-map for read-only tasks too, before answering."
     },
     "ui-map": {
-      "version": 3,
-      "whatsNew": "Applies to every UI interaction, saving during exploration and correcting the map when the app has changed."
+      "version": 4,
+      "whatsNew": "Adds a list command for known apps and screens, and says read-only tasks save screens too."
     },
     "ui-navigation-orchestrator": {
       "version": 9,

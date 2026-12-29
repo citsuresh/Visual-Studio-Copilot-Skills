@@ -5,8 +5,9 @@ description: 'Use a personal local SQLite map of observed UI screens and verifie
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 3`.
+- `CURRENT_SKILL_VERSION = 4`.
 - Changelog:
+  - v4 - Adds a list command for known apps and screens, and says read-only tasks save screens too.
   - v3 - Applies to every UI interaction, saving during exploration and correcting the map when the app has changed.
   - v2 — Saves a verified alternate route in the same task and records selectors and gotchas with each edge.
   - v1 — Adds a local, context-guarded UI transition map with conservative learning and per-app transfer.
@@ -54,6 +55,18 @@ python $UiMap edge --app-id "publisher.product" --source "home" --target "settin
 Only add an edge after observing the transition and verifying the destination state. For a shortcut, look for evidence such as UI Automation's `AcceleratorKey` property when exposed, visible menu labels, app help, or user guidance; then test it in the correct context. Shortcut discovery is not exhaustive or automatic. Keep action types descriptive (for example `uia`, `menu`, `shortcut`); never store shell commands or arbitrary code as actions. If behaviour depends on an app release or UI mode, include its exact value in the edge's `--when` context.
 
 ## Navigate and learn
+
+Find the app ID first; do not guess it. `list` shows the known apps with their executables, and
+`list --app-id <id>` shows that app's screens and selectors:
+
+```powershell
+python $UiMap list
+python $UiMap list --app-id "publisher.product"
+```
+
+A task that only reads a screen still saves that screen and the selectors that worked, before the
+answer is given. Writing to this map is not a UI action, so a "do not click or type" instruction
+does not forbid it; skip it only when the person says not to record anything.
 
 1. Observe the target application and current UI state with the available UI executor. Match it to a node only when its visible/accessibility anchors and relevant context support that match. If the current state has no matching node, register the app if needed and `node`-upsert the observed state before planning or exploring; if ambiguous, inspect further rather than guessing.
 2. Ask the helper for a route using the current context:

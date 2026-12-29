@@ -156,6 +156,19 @@ class UiMapCliTests(unittest.TestCase):
         self.assertIsNone(result["route"])
         self.assertTrue(result["needs_exploration"])
 
+    def test_list_shows_apps_then_one_apps_screens(self):
+        self.add_edge("home", "target", "shortcut", {"keys": "Ctrl+N"})
+
+        apps = self.run_cli("list")["apps"]
+        self.assertEqual([(a["app_id"], a["nodes"], a["edges"]) for a in apps], [(self.app, 3, 1)])
+
+        nodes = self.run_cli("list", "--app-id", self.app)["nodes"]
+        self.assertEqual([n["node_id"] for n in nodes], ["home", "menu", "target"])
+        self.assertEqual(nodes[0]["signature"], {"anchor": "home"})
+
+    def test_list_of_an_unknown_app_is_empty(self):
+        self.assertEqual(self.run_cli("list", "--app-id", "no.such.app")["nodes"], [])
+
     def test_rejects_non_object_context(self):
         result = subprocess.run(
             [sys.executable, str(CLI), "plan", "--app-id", self.app, "--from", "home",

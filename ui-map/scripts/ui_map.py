@@ -307,6 +307,32 @@ def export_app(connection: sqlite3.Connection, args: argparse.Namespace) -> dict
             "outcomes_exported": False}
 
 
+def list_maps(connection: sqlite3.Connection, args: argparse.Namespace) -> dict[str, Any]:
+    if args.app_id is None:
+        rows = connection.execute(
+            """
+            SELECT a.app_id, a.name, a.executable,
+                   (SELECT COUNT(*) FROM nodes n WHERE n.app_id = a.app_id) AS nodes,
+                   (SELECT COUNT(*) FROM edges e WHERE e.app_id = a.app_id) AS edges
+            FROM apps a ORDER BY a.app_id
+            """
+        ).fetchall()
+        return {"ok": True, "apps": [dict(row) for row in rows]}
+    nodes = connection.execute(
+        "SELECT node_id, label, signature_json FROM nodes WHERE app_id = ? ORDER BY node_id",
+        (args.app_id,),
+    ).fetchall()
+    return {
+        "ok": True,
+        "app_id": args.app_id,
+        "nodes": [
+            {"node_id": row["node_id"], "label": row["label"],
+             "signature": json.loads(row["signature_json"])}
+            for row in nodes
+        ],
+    }
+
+
 def read_portable_map(filename: str) -> tuple[dict[str, str], list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         data = json.loads(Path(filename).expanduser().read_text(encoding="utf-8"))
@@ -432,6 +458,10 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--include-unverified", action="store_true",
                       help="include untried edges as candidates; they must be verified before reuse")
     plan.set_defaults(handler=None)
+
+    listing = commands.add_parser("list", help="list known apps, or one app's screens and selectors")
+    listing.add_argument("--app-id")
+    listing.set_defaults(handler=list_maps)
 
     export = commands.add_parser("export", help="write a portable app map without outcome history")
     export.add_argument("--app-id", required=True)

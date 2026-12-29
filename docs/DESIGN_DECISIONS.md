@@ -922,3 +922,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Rationale:** The person asked for it, so controls are not rediscovered every time.
 - **Trade-off:** One-off tasks now pay for a lookup and some writes. The speed effect has not been measured. The helper still has no command that lists apps or nodes.
 - **Validation boundary:** Text change only; no agent has been run against the new wording.
+
+## 2026-12-29: ui-map v4 list command, and read-only tasks save screens (ui-interaction v37)
+
+- **Decision:** ui-map gains a list command (known apps, or one app's screens and selectors). A task that only reads still saves the screen before answering, unless the person says not to record.
+- **Rationale:** In one Copilot run of v36 on Calculator (read-only), the agent looked in the map but saved nothing, and guessed three app IDs.
+- **Validation boundary:** The list command is tested. The new wording has not been run by an agent. Why the agent skipped the save is inferred, not established.
