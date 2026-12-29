@@ -17,7 +17,7 @@ Edited deliberately when priorities change — not automatically overwritten eac
 
 ### UI automation (not live chat)
 
-- [ ] **Verify the cursor lifecycle in a fresh chat:** `ui-interaction` v33 and `ui-navigation-orchestrator` v9 are released; one helper run passed, adherence by a new chat is untested.
+- [x] **Verify the cursor lifecycle in a fresh chat (done by the user, 2026-12-29):** `ui-interaction` v33 and `ui-navigation-orchestrator` v9 are released; one helper run passed and the user confirmed a fresh chat.
 
 
 Phone supervision of agents on several machines (planned 2026-12-12; the chosen route is Claude Remote Control, one supervising Claude session per machine, with the local agent-mailbox below it):
