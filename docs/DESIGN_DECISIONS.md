@@ -915,3 +915,10 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** The pill stays borderless and never activates. A separate minimized, transparent window holds the taskbar button; a click on it is detected by polling, it is minimized again, and only then is the pill raised. An unpinned pill stays in front until another window is chosen.
 - **Rationale:** An earlier attempt gave the pill itself a taskbar entry, which needed a caption and an activatable window and broke the no-focus rule. Raising the pill before minimizing the holder let the previous window cover it.
 - **Validation boundary:** Tried first as a throwaway proof of concept, then in the pill; the user reported both work. Only the pin was taken from the stash, not its resize grips.
+
+## 2026-12-29: ui-interaction v36 and ui-map v3, map first for every UI interaction
+
+- **Decision:** Any UI interaction looks in ui-map first, saves verified screens and transitions while exploring, and corrects the map when the app has changed. This replaces the v32 limit to recurring or requested navigation.
+- **Rationale:** The person asked for it, so controls are not rediscovered every time.
+- **Trade-off:** One-off tasks now pay for a lookup and some writes. The speed effect has not been measured. The helper still has no command that lists apps or nodes.
+- **Validation boundary:** Text change only; no agent has been run against the new wording.

@@ -30,12 +30,12 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 35,
-      "whatsNew": "Prefers find-first or find-all over inspect when the control's name is known, which is much faster."
+      "version": 36,
+      "whatsNew": "Looks in ui-map before any UI interaction and saves what it verifies while exploring."
     },
     "ui-map": {
-      "version": 2,
-      "whatsNew": "Saves a verified alternate route in the same task and records selectors and gotchas with each edge."
+      "version": 3,
+      "whatsNew": "Applies to every UI interaction, saving during exploration and correcting the map when the app has changed."
     },
     "ui-navigation-orchestrator": {
       "version": 9,

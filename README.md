@@ -269,10 +269,9 @@ for UI navigation/mapping tasks and replaces the retired `ui-debug-map` skill; `
 composes them to drive a Copilot chat session in another VS window. Each has its own
 `CURRENT_SKILL_VERSION` and changelog (see each `SKILL.md`).
 
-**Optional UI-map lifecycle:** UI-interaction v32 instructs callers to plan once per applicable
-navigation run, verify live states, then save verified transitions and observed outcomes at the
-run boundary. Ordinary reads and one-off navigation without a known map or explicit learn/reuse
-request skip map work. Existing executor guards remain unchanged; this is instruction-driven,
+**UI map first:** since UI-interaction v36, when `ui-map` is installed every UI interaction looks
+in the map before exploring, saves verified screens and transitions while exploring, and corrects
+the map when the app has changed. Existing executor guards remain unchanged; this is instruction-driven,
 not an automatic per-click hook or a claim of time savings. Graph-skill v30 adds a conditional
 reminder on Bootstrap when `ui-map` is installed. Install the updated skills and rerun Bootstrap
 to refresh existing projects' generated instructions.
