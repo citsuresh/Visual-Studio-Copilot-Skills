@@ -185,6 +185,29 @@ class CopyCardTests(unittest.TestCase):
             finally:
                 window.root.destroy()
 
+    def test_the_menu_mutes_and_unmutes_with_matching_labels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+            try:
+                window.root.update()
+                labels = lambda: [window.menu.entrycget(index, "label") for index in (1, 2)]
+                with patch.object(window.menu, "tk_popup"):
+                    event = MagicMock(widget=window.root, x_root=0, y_root=0)
+                    window.show_menu(event)
+                    self.assertEqual(labels(), ["Mute microphone", "Mute speaker"])
+                    window.menu.invoke(1)
+                    window.menu.invoke(2)
+                    self.assertTrue((Path(folder) / "mic-muted.flag").exists())
+                    self.assertTrue((Path(folder) / "voice-muted.flag").exists())
+                    window.show_menu(event)
+                    self.assertEqual(labels(), ["Unmute microphone", "Unmute speaker"])
+                    window.menu.invoke(1)
+                    self.assertFalse((Path(folder) / "mic-muted.flag").exists())
+                self.assertNotIn("Stop listening", [window.menu.entrycget(index, "label") for index in range(window.menu.index("end") + 1) if window.menu.type(index) != "separator"])
+            finally:
+                window.root.destroy()
+
 
 class AgentStateTests(unittest.TestCase):
     def away(self, started_ago, **file_ages):

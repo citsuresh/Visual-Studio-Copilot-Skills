@@ -6,7 +6,7 @@ sentence you are saying right now. Never takes keyboard focus, semi-transparent;
 button that brings it forward.
 The cards are drawn directly on one canvas (not as one window per card), so scrolling and adding cards do not flicker.
   - Drag with the left mouse button to move it.
-  - Right-click: Stop listening (creates stop.flag), Clear view (hides the cards shown so far; the files keep them), Close pill.
+  - Right-click: Copy text, Mute or unmute the microphone and the speaker, Clear view (hides the cards shown so far; the files keep them), Always on top, Close live chat.
 Reads status.json, user_turns.jsonl, assistant_turns.jsonl and live.txt from the same folder (or --dir).
 """
 import argparse
@@ -391,7 +391,8 @@ class Pill:
 		self.menu.add_command(label="Copy text", command=lambda: self.copy_text(self.menu_text), state="disabled")  # entry 0: enabled over a card
 		self.canvas.bind("<Motion>", lambda event: self.hover_card(event.x, event.y))
 		self.canvas.bind("<Leave>", lambda _event: self.hover_card(-1, -1))
-		self.menu.add_command(label="Stop listening", command=self.stop_listening)
+		self.menu.add_command(label="Mute microphone", command=lambda: self.toggle_flag("mic-muted.flag"))  # entry 1
+		self.menu.add_command(label="Mute speaker", command=lambda: self.toggle_flag("voice-muted.flag"))  # entry 2
 		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
 		self.menu.add_checkbutton(label="Always on top", variable=self.pin_var, command=self.toggle_topmost)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
@@ -673,6 +674,8 @@ class Pill:
 		card = self.card_at(event.x, event.y) if event.widget is self.canvas else None
 		self.menu_text = card[1] if card else None
 		self.menu.entryconfig(0, state="normal" if card else "disabled")
+		for index, flag, what in ((1, "mic-muted.flag", "microphone"), (2, "voice-muted.flag", "speaker")):
+			self.menu.entryconfig(index, label=("Unmute " if os.path.exists(self.flag_path(flag)) else "Mute ") + what)
 		self.menu.tk_popup(event.x_root, event.y_root)
 		return "break"  # the window's binding also covers every child, so the menu would open a second time
 
@@ -721,12 +724,6 @@ class Pill:
 		self.root.clipboard_clear()
 		self.root.clipboard_append(text)
 		self.canvas.itemconfig("copylines", outline=GREEN)
-
-	def stop_listening(self):
-		try:
-			open(os.path.join(self.folder, "stop.flag"), "w").close()
-		except OSError:
-			pass
 
 	def clear_conversation(self):
 		"""Hide the cards shown so far; the conversation files are not changed."""

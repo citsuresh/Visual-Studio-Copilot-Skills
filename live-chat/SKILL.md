@@ -5,10 +5,11 @@ description: 'Optional spoken two-way conversation with the person at the machin
 
 # Live chat (spoken conversation)
 
-**CURRENT_SKILL_VERSION = 16**
+**CURRENT_SKILL_VERSION = 17**
 
 Changelog:
 
+- v17 - The right-click menu can mute and unmute the microphone and the speaker, and "Stop listening" is removed; close the window to end live chat.
 - v16 - The window has a pin button to turn "always on top" off, and a Live chat button in the taskbar. The choice is also in the right-click menu and is remembered. Clicking the taskbar button brings the window forward without taking focus; an unpinned window goes behind again when you choose another window.
 - v15 - The right-click menu no longer opens a second time. While the agent has not been seen, an unanswered sentence shows "Not picked up" and the automatic reply says to type in the chat.
 - v14 - Copy a card's text with the icon shown while the mouse is over it, or from its right-click menu.

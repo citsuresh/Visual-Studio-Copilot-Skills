@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 16,
-      "whatsNew": "The window has a pin button to turn \"always on top\" off, and a Live chat button in the taskbar."
+      "version": 17,
+      "whatsNew": "The right-click menu can mute and unmute the microphone and the speaker, and \"Stop listening\" is removed; close the window to end live chat."
     },
     "project-memory-management": {
       "version": 3,
