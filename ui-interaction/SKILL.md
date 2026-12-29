@@ -5,13 +5,15 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 37`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 38`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v38 - Loading AgentCursor.ps1 no longer overwrites the caller's variables such as $restore.
+    Assigning a result to that name failed, so a working focus restore was reported as unverified.
   - v37 - Saves the screen to ui-map for read-only tasks too, before answering.
     Finds app IDs with the new ui-map list command instead of guessing them.
   - v36 - Looks in ui-map before any UI interaction and saves what it verifies while exploring.

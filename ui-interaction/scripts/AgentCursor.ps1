@@ -68,22 +68,30 @@
     .\AgentCursor.ps1 -Show -Mode UiAutomation -Seconds 5
 #>
 [CmdletBinding()]
+# Names are prefixed because dot-sourcing creates these variables in the caller's scope, where a plain
+# $Restore or $Session would overwrite the caller's own. The aliases keep the command-line names.
 param(
     [ValidateSet('Start', 'Stop')]
-    [string]$Session,
+    [Alias('Session')]
+    [string]$AgentCursorCliSession,
 
     [ValidateSet('Orchestrator', 'UiAutomation')]
-    [string]$Kind = 'Orchestrator',
+    [Alias('Kind')]
+    [string]$AgentCursorCliKind = 'Orchestrator',
 
-    [switch]$Restore,
+    [Alias('Restore')]
+    [switch]$AgentCursorCliRestore,
 
-    [switch]$Show,
+    [Alias('Show')]
+    [switch]$AgentCursorCliShow,
 
     [ValidateSet('Input', 'Session', 'Orchestrator', 'UiAutomation')]
-    [string]$Mode = 'Input',
+    [Alias('Mode')]
+    [string]$AgentCursorCliMode = 'Input',
 
     [ValidateRange(1, 60)]
-    [int]$Seconds = 5
+    [Alias('Seconds')]
+    [int]$AgentCursorCliSeconds = 5
 )
 
 # ---- Native helpers: compiled once, cached as a small assembly --------------------------------------------------
@@ -796,23 +804,23 @@ function Restore-AgentUserFocus {
 
 if ($MyInvocation.InvocationName -ne '.') {
     $dot = @{ Orchestrator = 'blue'; UiAutomation = 'green' }
-    if ($Restore) {
+    if ($AgentCursorCliRestore) {
         [void](Stop-AgentCursorSession)
         'All sessions cleared; cursors restored.'
     }
-    elseif ($Session -eq 'Stop') {
+    elseif ($AgentCursorCliSession -eq 'Stop') {
         $active = Get-AgentCursorSessionKind
-        if (Stop-AgentCursorSession -Kind $Kind) { 'Session cleared; cursors restored.' }
-        else { "$Kind session not active; the $active session ($($dot[$active]) dot) still owns the cursor." }
+        if (Stop-AgentCursorSession -Kind $AgentCursorCliKind) { 'Session cleared; cursors restored.' }
+        else { "$AgentCursorCliKind session not active; the $active session ($($dot[$active]) dot) still owns the cursor." }
     }
-    elseif ($Session -eq 'Start') {
-        $owner = Start-AgentCursorSession -Kind $Kind
-        if ($owner -eq $Kind) { "$Kind session started ($($dot[$Kind]) dot). Run with -Session Stop$(if ($Kind -ne 'Orchestrator') { " -Kind $Kind" }) when done." }
+    elseif ($AgentCursorCliSession -eq 'Start') {
+        $owner = Start-AgentCursorSession -Kind $AgentCursorCliKind
+        if ($owner -eq $AgentCursorCliKind) { "$AgentCursorCliKind session started ($($dot[$AgentCursorCliKind]) dot). Run with -Session Stop$(if ($AgentCursorCliKind -ne 'Orchestrator') { " -Kind $AgentCursorCliKind" }) when done." }
         else { "$owner session already active ($($dot[$owner]) dot); it keeps the cursor. Nothing changed." }
     }
-    elseif ($Show) {
-        Enable-AgentCursor -Mode $Mode -LeadMilliseconds 0
-        try { Start-Sleep -Seconds $Seconds } finally { Restore-AgentCursor }
-        "$Mode indicator shown; cursor restored."
+    elseif ($AgentCursorCliShow) {
+        Enable-AgentCursor -Mode $AgentCursorCliMode -LeadMilliseconds 0
+        try { Start-Sleep -Seconds $AgentCursorCliSeconds } finally { Restore-AgentCursor }
+        "$AgentCursorCliMode indicator shown; cursor restored."
     }
 }

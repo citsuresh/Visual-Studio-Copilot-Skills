@@ -928,3 +928,9 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 - **Decision:** ui-map gains a list command (known apps, or one app's screens and selectors). A task that only reads still saves the screen before answering, unless the person says not to record.
 - **Rationale:** In one Copilot run of v36 on Calculator (read-only), the agent looked in the map but saved nothing, and guessed three app IDs.
 - **Validation boundary:** The list command is tested. The new wording has not been run by an agent. Why the agent skipped the save is inferred, not established.
+
+## 2026-12-29: AgentCursor.ps1 parameter names are prefixed (ui-interaction v38)
+
+- **Decision:** The script's parameters are named `$AgentCursorCli...`, with aliases for the former names.
+- **Rationale:** Dot-sourcing creates them in the caller's scope. In one Copilot run, `$restore = Restore-AgentUserFocus` failed because `$Restore` was a switch; the restore ran but its result was lost.
+- **Alternative rejected:** Removing the variables after loading would delete a caller's own variable of the same name.
