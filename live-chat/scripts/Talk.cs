@@ -12,6 +12,7 @@ public static class Talk
         using (SpeechSynthesizer synthesizer = new SpeechSynthesizer())
         {
             synthesizer.SetOutputToDefaultAudioDevice();
+            synthesizer.Rate = ReadRate(progressPath);
             synthesizer.SpeakProgress += delegate(object sender, SpeakProgressEventArgs e)
             {
                 Write(progressPath, text, e.CharacterPosition, e.CharacterCount, false);
@@ -20,6 +21,22 @@ public static class Talk
             synthesizer.Speak(text);
             Write(progressPath, text, text.Length, 0, true);
         }
+    }
+
+    // speech-rate.txt (written by the pill's settings, next to the progress file) holds -10 to 10; missing or invalid means normal speed.
+    private static int ReadRate(string progressPath)
+    {
+        try
+        {
+            string file = Path.Combine(Path.GetDirectoryName(progressPath), "speech-rate.txt");
+            int rate;
+            if (File.Exists(file) && int.TryParse(File.ReadAllText(file).Trim(), out rate))
+            {
+                return Math.Max(-10, Math.Min(10, rate));
+            }
+        }
+        catch (Exception) { }
+        return 0;
     }
 
     private static void Write(string path, string text, int position, int length, bool done)

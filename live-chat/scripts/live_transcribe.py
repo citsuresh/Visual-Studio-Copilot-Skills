@@ -237,6 +237,16 @@ def pause_chunks_from_file(path, default_chunks):
 	return max(1, round(seconds * SAMPLE_RATE / BLOCK_FRAMES))
 
 
+def peak_from_file(path, default_peak):
+	"""The level that counts as speech from the pill's settings file (a fraction of full scale, 0.005 to 0.1); the default when the file is missing or invalid."""
+	try:
+		with open(path, "r", encoding="utf-8") as handle:
+			peak = float(handle.read().strip())
+	except (OSError, ValueError):
+		return default_peak
+	return peak if 0.005 <= peak <= 0.1 else default_peak
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument("--out", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="output folder (default: %%USERPROFILE%%\\.copilot\\live-chat)")
@@ -309,6 +319,8 @@ def main():
 	pause_chunks = default_pause_chunks = max(1, round(args.pause_seconds * SAMPLE_RATE / BLOCK_FRAMES))
 	pause_file = os.path.join(args.out, "pause-seconds.txt")  # written by the pill's settings; read again about once a second
 	pause_checked = [0.0]
+	peak_file = os.path.join(args.out, "mic-threshold.txt")  # written by the pill's settings, read with the pause
+	voice_peak = args.voice_peak
 
 	os.makedirs(args.out, exist_ok=True)
 	transcript_path = os.path.join(args.out, "transcript.txt")
@@ -460,6 +472,7 @@ def main():
 					if time.monotonic() - pause_checked[0] >= 1.0:
 						pause_checked[0] = time.monotonic()
 						pause_chunks = pause_chunks_from_file(pause_file, default_pause_chunks)
+						voice_peak = peak_from_file(peak_file, args.voice_peak)
 					if state.get("state") == "no-audio":
 						write_status("listening")
 					if os.path.exists(mic_flag):
@@ -476,7 +489,7 @@ def main():
 					state["level"] = round(level, 3)
 					state["peak"] = round(peak, 4)
 					state["maxPeak"] = round(max(state["maxPeak"], peak), 4)
-					if peak >= args.voice_peak:
+					if peak >= voice_peak:
 						voiced_seen, silent_chunks = True, 0
 					elif voiced_seen:
 						silent_chunks += 1

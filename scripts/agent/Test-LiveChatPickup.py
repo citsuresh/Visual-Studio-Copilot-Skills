@@ -303,8 +303,12 @@ class SettingsTests(unittest.TestCase):
         clean = self.settings.clean_settings({"font_size": 99, "visible_cards": "x", "pause_seconds": 9,
                                               "colors": {"user_card": "red", "bot_card": "#ABCDEF"}})
         self.assertEqual((clean["font_size"], clean["visible_cards"], clean["pause_seconds"]), (20, 50, 5.0))
-        self.assertEqual(clean["colors"]["user_card"], self.settings.DEFAULT_COLORS["user_card"])
+        self.assertNotIn("user_card", clean["colors"])  # invalid, and defaults are not stored
         self.assertEqual(clean["colors"]["bot_card"], "#abcdef")
+        self.assertEqual(self.settings.clean_settings({"opacity": 5, "speech_rate": 99, "theme": "x", "card_padding": 1})["opacity"], 40)
+        extremes = self.settings.clean_settings({"speech_rate": 99, "theme": "x", "card_padding": 1, "mic_threshold": 50, "positions": {"a": {"x": 1, "bottom": 2}, "b": 3}})
+        self.assertEqual((extremes["speech_rate"], extremes["theme"], extremes["card_padding"], extremes["mic_threshold"]), (10, "dark", 4, 10.0))
+        self.assertEqual(extremes["positions"], {"a": {"x": 1, "bottom": 2}})
         self.assertEqual(self.settings.clean_settings({})["font_size"], 12)
         self.assertIsNone(self.settings.clean_settings({})["pause_seconds"])
 
@@ -368,7 +372,109 @@ class SettingsTests(unittest.TestCase):
                     window.root.destroy()
 
 
+class ExtraSettingsTests(unittest.TestCase):
+    settings = pill.live_chat_settings
+
+    def make(self, folder):
+        return pill.Pill(folder, False)
+
+    def test_handover_files_follow_the_settings_and_defaults_remove_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = self.make(folder)
+                try:
+                    window.root.update()
+                    window.set_speech_rate(4)
+                    self.assertEqual((Path(folder) / "speech-rate.txt").read_text(), "4")
+                    window.set_mic_threshold(5.0)
+                    self.assertEqual((Path(folder) / "mic-threshold.txt").read_text(), "0.05")
+                    window.set_acknowledge(False)
+                    self.assertTrue((Path(folder) / "acknowledge-off.flag").exists())
+                    window.reset_settings()
+                    for name in ("speech-rate.txt", "mic-threshold.txt", "acknowledge-off.flag"):
+                        self.assertFalse((Path(folder) / name).exists())
+                finally:
+                    window.root.destroy()
+
+    def test_theme_recolours_and_is_remembered_and_padding_applies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = self.make(folder)
+                try:
+                    window.root.update()
+                    window.set_theme("light")
+                    self.assertEqual(window.root.cget("bg"), "#f4f6fa")
+                    self.assertEqual(window.top.cget("bg"), "#f4f6fa")
+                    self.assertEqual(window.colors["user_card"], "#c9ecd5")
+                    window.set_colour("user_card", "#123456")
+                    window.set_card_padding(20)
+                    window.set_opacity(70)
+                    self.assertEqual(float(window.root.attributes("-alpha")), 0.7)
+                finally:
+                    window.root.destroy()
+                window = self.make(folder)
+                try:
+                    self.assertEqual((window.theme, window.pad_x, window.opacity), ("light", 20, 70))
+                    self.assertEqual(window.colors["user_card"], "#123456")
+                    self.assertEqual(window.colors["bot_card"], "#cfe2fa")
+                    window.reset_settings()
+                    self.assertEqual((window.theme, window.pad_x, window.root.cget("bg")), ("dark", 10, "#1b1f2a"))
+                finally:
+                    window.root.destroy()
+
+    def test_theme_switch_with_the_dialog_open_keeps_its_text_readable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = self.make(folder)
+                try:
+                    window.root.update()
+                    window.open_settings()
+                    for theme in ("light", "contrast", "dark"):
+                        window.set_theme(theme)
+                        ui = self.settings.THEMES[theme]["ui"]
+                        label = window.settings_dialog.window.winfo_children()[0].winfo_children()[1]
+                        self.assertEqual((label.cget("fg"), label.cget("bg")), (ui["fg"], ui["bg"]))
+                finally:
+                    window.root.destroy()
+
+    def test_window_place_is_kept_per_monitor_layout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                with patch.object(self.settings, "screen_layout", return_value=("A", (0, 0, 1920, 1080))):
+                    window = self.make(folder)
+                    try:
+                        window.root.geometry("+100+200")
+                        window.root.update()
+                        window.save_state()
+                    finally:
+                        window.root.destroy()
+                    window = self.make(folder)
+                    try:
+                        window.root.update()
+                        self.assertEqual(window.root.winfo_x(), 100)
+                    finally:
+                        window.root.destroy()
+                with patch.object(self.settings, "screen_layout", return_value=("B", (0, 0, 1920, 1080))):
+                    window = self.make(folder)
+                    try:
+                        window.root.update()
+                        self.assertNotEqual(window.root.winfo_x(), 100)  # another arrangement: its own (default) place
+                    finally:
+                        window.root.destroy()
+
+
 class ListenerPauseTests(unittest.TestCase):
+    def test_the_listener_reads_the_threshold_from_the_settings_file(self):
+        spec = importlib.util.spec_from_file_location("live_transcribe_threshold", PILL.parent / "live_transcribe.py")
+        listener = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(listener)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "mic-threshold.txt")
+            self.assertEqual(listener.peak_from_file(path, 0.02), 0.02)
+            for text, expected in (("0.05", 0.05), ("0.5", 0.02), ("abc", 0.02)):
+                Path(path).write_text(text)
+                self.assertEqual(listener.peak_from_file(path, 0.02), expected)
+
     def test_the_listener_reads_the_pause_from_the_settings_file(self):
         spec = importlib.util.spec_from_file_location("live_transcribe_under_test", PILL.parent / "live_transcribe.py")
         listener = importlib.util.module_from_spec(spec)
