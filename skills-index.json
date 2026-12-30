@@ -14,8 +14,8 @@
       "whatsNew": "Defaults new skills checkouts to the per-user toolkit folder."
     },
     "live-chat": {
-      "version": 17,
-      "whatsNew": "The right-click menu can mute and unmute the microphone and the speaker, and \"Stop listening\" is removed; close the window to end live chat."
+      "version": 18,
+      "whatsNew": "The window has a Settings dialog (gear icon in the title bar) for the look, the voice and the microphone."
     },
     "project-memory-management": {
       "version": 3,

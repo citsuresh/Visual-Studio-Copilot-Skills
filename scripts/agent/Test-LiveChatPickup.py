@@ -390,8 +390,12 @@ class ExtraSettingsTests(unittest.TestCase):
                     self.assertEqual((Path(folder) / "mic-threshold.txt").read_text(), "0.05")
                     window.set_acknowledge(False)
                     self.assertTrue((Path(folder) / "acknowledge-off.flag").exists())
+                    window.set_input_device("USB Mic")
+                    window.set_voice("Microsoft Zira Desktop")
+                    self.assertEqual((Path(folder) / "input-device.txt").read_text(), "USB Mic")
+                    self.assertEqual((Path(folder) / "voice-name.txt").read_text(), "Microsoft Zira Desktop")
                     window.reset_settings()
-                    for name in ("speech-rate.txt", "mic-threshold.txt", "acknowledge-off.flag"):
+                    for name in ("speech-rate.txt", "mic-threshold.txt", "acknowledge-off.flag", "input-device.txt", "voice-name.txt"):
                         self.assertFalse((Path(folder) / name).exists())
                 finally:
                     window.root.destroy()
@@ -464,6 +468,26 @@ class ExtraSettingsTests(unittest.TestCase):
 
 
 class ListenerPauseTests(unittest.TestCase):
+    def test_the_listener_finds_the_chosen_microphone_by_name(self):
+        spec = importlib.util.spec_from_file_location("live_transcribe_device", PILL.parent / "live_transcribe.py")
+        listener = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(listener)
+
+        class FakeSounddevice:
+            @staticmethod
+            def query_devices():
+                return [{"name": "Speakers", "max_input_channels": 0}, {"name": "Mic A", "max_input_channels": 1}, {"name": "USB Mic", "max_input_channels": 2}]
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "input-device.txt")
+            self.assertIsNone(listener.device_name_from_file(path))
+            Path(path).write_text("USB Mic")
+            self.assertEqual(listener.device_name_from_file(path), "USB Mic")
+        self.assertEqual(listener.find_input_device(FakeSounddevice, "USB Mic"), 2)
+        self.assertIsNone(listener.find_input_device(FakeSounddevice, "Speakers"))
+        self.assertIsNone(listener.find_input_device(FakeSounddevice, "Unplugged"))
+        self.assertIsNone(listener.find_input_device(FakeSounddevice, None))
+
     def test_the_listener_reads_the_threshold_from_the_settings_file(self):
         spec = importlib.util.spec_from_file_location("live_transcribe_threshold", PILL.parent / "live_transcribe.py")
         listener = importlib.util.module_from_spec(spec)

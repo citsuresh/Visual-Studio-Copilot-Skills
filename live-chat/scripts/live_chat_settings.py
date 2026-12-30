@@ -8,6 +8,7 @@ mic-threshold.txt (read by live_transcribe.py), speech-rate.txt (read by Talk.cs
 import ctypes
 import os
 import re
+import subprocess
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import colorchooser
@@ -33,6 +34,9 @@ PAUSE_FILE = "pause-seconds.txt"  # read by live_transcribe.py while it listens
 THRESHOLD_FILE = "mic-threshold.txt"  # read by live_transcribe.py while it listens (a fraction, 0.005 to 0.1)
 RATE_FILE = "speech-rate.txt"  # read by Talk.cs before each reply is spoken
 ACK_OFF_FLAG = "acknowledge-off.flag"  # while it exists Watch-Acknowledge.ps1 stays quiet
+INPUT_FILE = "input-device.txt"  # the chosen microphone's name, read by live_transcribe.py while it listens
+VOICE_FILE = "voice-name.txt"  # the chosen voice's name, read by Talk.cs before each reply is spoken
+SYSTEM_DEFAULT = "System default"  # the menu entry for no choice
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 THEMES = {
@@ -120,6 +124,8 @@ def clean_settings(saved):
 		"highlight_word": saved.get("highlight_word") is not False,
 		"show_time": saved.get("show_time") is not False,
 		"font_family": family if isinstance(family, str) and family else DEFAULT_FAMILY,
+		"input_device": saved.get("input_device") if isinstance(saved.get("input_device"), str) and saved.get("input_device") else None,
+		"voice": saved.get("voice") if isinstance(saved.get("voice"), str) and saved.get("voice") else None,
 		"theme": theme,
 		"colors": chosen,
 		"positions": clean_positions(saved.get("positions")),
@@ -185,6 +191,72 @@ def write_threshold_file(folder, percent):
 
 def write_rate_file(folder, rate):
 	write_value_file(folder, RATE_FILE, None if rate == DEFAULT_RATE else rate)
+
+
+def write_input_file(folder, name):
+	write_value_file(folder, INPUT_FILE, name)
+
+
+def write_voice_file(folder, name):
+	write_value_file(folder, VOICE_FILE, name)
+
+
+def list_input_devices():
+	"""The names of the microphones, each once, in the order the system lists them (empty when sounddevice is not available)."""
+	try:
+		import sounddevice as sd
+		names = []
+		for device in sd.query_devices():
+			if device["max_input_channels"] > 0 and device["name"] not in names:
+				names.append(device["name"])
+		return names
+	except Exception:
+		return []
+
+
+_voices = []
+
+
+def list_voices():
+	"""The names of the enabled Windows voices (asked once, through Windows PowerShell; empty when that fails)."""
+	if not _voices:
+		try:
+			script = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name }"
+			done = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], capture_output=True, text=True, timeout=20,
+				creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+			_voices.extend(line.strip() for line in done.stdout.splitlines() if line.strip())
+		except (OSError, subprocess.SubprocessError):
+			pass
+	return list(_voices)
+
+
+def open_speech_properties():
+	"""Open the legacy Windows Speech properties (sapi.cpl): the text-to-speech voice and speed, and the recognition settings."""
+	try:
+		panel = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Speech", "SpeechUX", "sapi.cpl")  # control.exe finds it only by its full path
+		subprocess.Popen(["control.exe", panel])
+		return os.path.exists(panel)
+	except OSError:
+		return False
+
+
+def open_narrator_settings():
+	"""Open Settings > Accessibility > Narrator, where natural voices are added (Add natural voices)."""
+	try:
+		os.startfile("ms-settings:easeofaccess-narrator")
+		return True
+	except OSError:
+		return False
+
+
+def test_voice(folder, script):
+	"""Speak a short sentence with the chosen voice and speed (Test-Voice.ps1 reads the same files as the pill's replies do)."""
+	try:
+		subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Folder", folder],
+			creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+		return True
+	except OSError:
+		return False
 
 
 def write_acknowledge_flag(folder, on):
@@ -257,6 +329,22 @@ class SettingsDialog:
 		row = self.check(left, row, "Height follows the conversation", self.auto_var, lambda: pill.set_auto_height(self.auto_var.get()))
 
 		row = self.heading(right, 0, "Speech and microphone")
+		devices = [SYSTEM_DEFAULT] + list_input_devices()
+		if pill.input_device and pill.input_device not in devices:
+			devices.append(pill.input_device)
+		self.input_var = tk.StringVar(master=window, value=pill.input_device or SYSTEM_DEFAULT)
+		row = self.choice(right, row, "Microphone", devices, self.input_var, self.pick_input)
+		voices = [SYSTEM_DEFAULT] + list_voices()
+		if pill.voice and pill.voice not in voices:
+			voices.append(pill.voice)
+		self.voice_var = tk.StringVar(master=window, value=pill.voice or SYSTEM_DEFAULT)
+		row = self.choice(right, row, "Voice", voices, self.voice_var, self.pick_voice)
+		voice_buttons = tk.Frame(right, bg=ui["bg"])
+		voice_buttons.grid(row=row, column=0, columnspan=2, sticky="e", pady=(0, 4))
+		tk.Button(voice_buttons, text="Add natural voices", command=open_narrator_settings).pack(side="left", padx=(0, 8))
+		tk.Button(voice_buttons, text="Windows speech settings", command=open_speech_properties).pack(side="left", padx=(0, 8))
+		tk.Button(voice_buttons, text="Test voice", command=self.test_voice).pack(side="left")
+		row += 1
 		self.rate = self.slider(right, row, "Speaking speed (0 = normal)", RATE_RANGE, 1, pill.speech_rate, pill.set_speech_rate)
 		row += 1
 		pause = pill.pause_seconds if pill.pause_seconds is not None else pill.default_pause
@@ -323,6 +411,15 @@ class SettingsDialog:
 		menu.grid(row=row, column=1, sticky="e", padx=(12, 0), pady=2)
 		return row + 1
 
+	def pick_input(self, label):
+		self.pill.set_input_device(None if label == SYSTEM_DEFAULT else label)
+
+	def pick_voice(self, label):
+		self.pill.set_voice(None if label == SYSTEM_DEFAULT else label)
+
+	def test_voice(self):
+		test_voice(self.pill.folder, os.path.join(os.path.dirname(os.path.abspath(__file__)), "Test-Voice.ps1"))
+
 	def pick_theme(self, label):
 		for key, theme in THEMES.items():
 			if theme["label"] == label:
@@ -343,6 +440,8 @@ class SettingsDialog:
 		pill = self.pill
 		self.theme_var.set(THEMES[pill.theme]["label"])
 		self.family_var.set(pill.font_family)
+		self.input_var.set(pill.input_device or SYSTEM_DEFAULT)
+		self.voice_var.set(pill.voice or SYSTEM_DEFAULT)
 		self.font.set(pill.font_size)
 		self.padding.set(pill.pad_x)
 		self.spacing.set(pill.gap)

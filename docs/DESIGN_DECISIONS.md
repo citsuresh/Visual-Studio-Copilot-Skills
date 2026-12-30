@@ -947,3 +947,7 @@ One read-only task took about 34 s as six separate steps, mostly the time betwee
 ## 2026-12-30: gaps from the first trial of combined reads (ui-interaction v40, ui-map v5)
 
 A fresh agent followed v39. A broad filter printed sidebar names, including project and account names, into its tool output; it guessed an `inspect` property name wrong; and saving to the map failed on JSON quoting. The skill now says to print only matches and lists the output fields. Windows PowerShell 5.1 drops the quotes in a JSON argument, and escaping them by hand still split a value with a space (tested), so the helper reads `@file`.
+
+## 2026-12-30: live-chat v18 settings dialog hands choices over as small files
+
+Decision: every setting that another process needs (pause, threshold, speed, acknowledge, microphone, voice) is a small file in the data folder; removing it means the default. Rationale: the listener, speaker and acknowledger are separate processes that already poll files, so no new channel is needed and each applies the choice at its own next safe point. The dialog is a child of the pill root, so a theme change recolours the root only: recolouring the dialog again mapped colours twice and hid its text. Alternatives rejected: a Whisper engine switch and a microphone self-test (no Whisper worker exists; the header bar shows the level), both kept on the roadmap. control.exe needs the full sapi.cpl path to open Speech Properties.

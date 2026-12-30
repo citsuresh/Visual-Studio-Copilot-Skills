@@ -11,6 +11,7 @@ public static class Talk
     {
         using (SpeechSynthesizer synthesizer = new SpeechSynthesizer())
         {
+            SelectChosenVoice(synthesizer, progressPath);
             synthesizer.SetOutputToDefaultAudioDevice();
             synthesizer.Rate = ReadRate(progressPath);
             synthesizer.SpeakProgress += delegate(object sender, SpeakProgressEventArgs e)
@@ -21,6 +22,19 @@ public static class Talk
             synthesizer.Speak(text);
             Write(progressPath, text, text.Length, 0, true);
         }
+    }
+
+    // voice-name.txt (written by the pill's settings, next to the progress file) names an installed voice; missing, empty or unavailable means the Windows default voice.
+    private static void SelectChosenVoice(SpeechSynthesizer synthesizer, string progressPath)
+    {
+        try
+        {
+            string file = Path.Combine(Path.GetDirectoryName(progressPath), "voice-name.txt");
+            if (!File.Exists(file)) { return; }
+            string name = File.ReadAllText(file).Trim();
+            if (name.Length > 0) { synthesizer.SelectVoice(name); }
+        }
+        catch (Exception) { }
     }
 
     // speech-rate.txt (written by the pill's settings, next to the progress file) holds -10 to 10; missing or invalid means normal speed.

@@ -5,10 +5,11 @@ description: 'Optional spoken two-way conversation with the person at the machin
 
 # Live chat (spoken conversation)
 
-**CURRENT_SKILL_VERSION = 17**
+**CURRENT_SKILL_VERSION = 18**
 
 Changelog:
 
+- v18 - The window has a Settings dialog (gear icon in the title bar) for the look, the voice and the microphone. It covers theme (dark, light, high contrast), font, opacity, card padding and spacing, show time, highlight word, auto height, speaking speed, voice choice, Test voice, Add natural voices (Narrator), Windows speech settings, microphone choice, sensitivity, pause length and the acknowledge toggle; position is remembered per monitor layout and Reset restores the defaults.
 - v17 - The right-click menu can mute and unmute the microphone and the speaker, and "Stop listening" is removed; close the window to end live chat.
 - v16 - The window has a pin button to turn "always on top" off, and a Live chat button in the taskbar. The choice is also in the right-click menu and is remembered. Clicking the taskbar button brings the window forward without taking focus; an unpinned window goes behind again when you choose another window.
 - v15 - The right-click menu no longer opens a second time. While the agent has not been seen, an unanswered sentence shows "Not picked up" and the automatic reply says to type in the chat.
@@ -109,6 +110,7 @@ The person says "stop live chat", closes the pill, or a real failure prevents co
 
 ## Behaviour worth knowing
 
+- **Settings.** The gear icon in the title bar opens a dialog. Each choice is remembered and applies at once or from the next sentence or reply, through small files in the data folder that the listener and the speech process read: `pause-seconds.txt`, `mic-threshold.txt`, `speech-rate.txt`, `acknowledge-off.flag`, `input-device.txt` (microphone name; the listener switches within about a second, and falls back to the system default if it cannot open it) and `voice-name.txt` (voice name). Removing a file means the default. The Voice list holds the voices Windows speech (SAPI) offers; natural voices appear there once a SAPI adapter for Narrator voices is installed, and the dialog must be reopened to refresh the list. Test voice speaks a sentence through `Test-Voice.ps1` without touching the conversation (the microphone may hear it). "Windows speech settings" opens the classic Speech Properties window and "Add natural voices" opens the Narrator page of Windows Settings.
 - **Barge-in.** While a reply is spoken, `Speak-InPill.ps1` watches `live.txt` (the words being recognised). It stops the speech when the recognised words are at least three, at least two of them are not words of the reply being spoken (so the agent's own voice picked up by the microphone is ignored) and this holds on three reads in a row; the interrupting words are logged in `bargein.log`. The listener does not restart its model for a noise or the agent's own voice (nothing recognised), which would leave it deaf for about 2 s.
 - **Mute buttons.** The microphone button sends silence to the transcriber (flag `mic-muted.flag`); its bar next to it is the microphone level. The speaker button mutes only the speech process's audio session (flag `voice-muted.flag`); speech keeps running silently and is heard again when unmuted. Each reply applies the pill's state, which also overrides a Windows volume mixer mute of Windows PowerShell. The bar next to the speaker button is the **volume control** of the agent's voice: click or drag it (0 to 100 percent, steps of 5; `voice-volume.txt`, remembered between sessions); it also pulses with each spoken word.
 - **Word highlight.** The word being spoken is highlighted in the reply card (`speaking.json`).

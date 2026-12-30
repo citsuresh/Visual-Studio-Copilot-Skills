@@ -258,6 +258,8 @@ class Pill:
 		self.highlight_word = prefs["highlight_word"]
 		self.show_time = prefs["show_time"]
 		self.font_family = prefs["font_family"]
+		self.input_device = prefs["input_device"]  # microphone name; None: the system default
+		self.voice = prefs["voice"]  # voice name; None: the Windows default voice
 		self.pad_x = prefs["card_padding"]
 		self.gap = prefs["card_spacing"]
 		self.positions = prefs["positions"]  # window place per arrangement of the monitors
@@ -267,6 +269,8 @@ class Pill:
 		live_chat_settings.write_threshold_file(folder, self.mic_threshold)
 		live_chat_settings.write_rate_file(folder, self.speech_rate)
 		live_chat_settings.write_acknowledge_flag(folder, self.acknowledge)
+		live_chat_settings.write_input_file(folder, self.input_device)
+		live_chat_settings.write_voice_file(folder, self.voice)
 		self.set_metrics()
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
 		self.voice_volume = min(max(saved["voice_volume"], 0), 100) if isinstance(saved.get("voice_volume"), int) else 100  # volume of the agent's voice, set with the speaker bar
@@ -652,6 +656,20 @@ class Pill:
 		live_chat_settings.write_threshold_file(self.folder, value)
 		self.save_state()
 
+	def set_input_device(self, name):
+		if name == self.input_device:
+			return
+		self.input_device = name
+		live_chat_settings.write_input_file(self.folder, name)
+		self.save_state()
+
+	def set_voice(self, name):
+		if name == self.voice:
+			return
+		self.voice = name
+		live_chat_settings.write_voice_file(self.folder, name)
+		self.save_state()
+
 	def set_acknowledge(self, on):
 		on = bool(on)
 		if on == self.acknowledge:
@@ -726,6 +744,8 @@ class Pill:
 		self.set_auto_height(True)
 		self.set_speech_rate(defaults["speech_rate"])
 		self.set_acknowledge(defaults["acknowledge"])
+		self.set_input_device(None)
+		self.set_voice(None)
 		self.pause_seconds = None
 		live_chat_settings.write_pause_file(self.folder, None)
 		self.mic_threshold = None
@@ -798,7 +818,7 @@ class Pill:
 									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed, "always_on_top": self.always_on_top,
 																		"font_size": self.font_size, "visible_cards": self.visible_cards, "pause_seconds": self.pause_seconds, "colors": self.color_overrides,
 														"mic_threshold": self.mic_threshold, "opacity": self.opacity, "speech_rate": self.speech_rate, "card_padding": self.pad_x, "card_spacing": self.gap,
-														"acknowledge": self.acknowledge, "highlight_word": self.highlight_word, "show_time": self.show_time, "font_family": self.font_family,
+														"acknowledge": self.acknowledge, "highlight_word": self.highlight_word, "show_time": self.show_time, "font_family": self.font_family, "input_device": self.input_device, "voice": self.voice,
 														"theme": self.theme, "positions": self.positions})
 
 	def chat_icon(self):

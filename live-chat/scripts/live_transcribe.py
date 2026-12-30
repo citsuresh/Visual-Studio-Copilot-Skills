@@ -247,6 +247,29 @@ def peak_from_file(path, default_peak):
 	return peak if 0.005 <= peak <= 0.1 else default_peak
 
 
+def device_name_from_file(path):
+	"""The input device the person chose in the pill's settings (input-device.txt); None means the system default."""
+	try:
+		with open(path, "r", encoding="utf-8") as handle:
+			name = handle.read().strip()
+	except OSError:
+		return None
+	return name or None
+
+
+def find_input_device(sd, name):
+	"""The index of the first input device called name, or None (the system default) when there is no such device now."""
+	if not name:
+		return None
+	try:
+		for index, device in enumerate(sd.query_devices()):
+			if device["max_input_channels"] > 0 and device["name"] == name:
+				return index
+	except Exception:
+		pass
+	return None
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument("--out", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="output folder (default: %%USERPROFILE%%\\.copilot\\live-chat)")
@@ -292,6 +315,12 @@ def main():
 	device = args.device
 	if device is not None and str(device).isdigit():
 		device = int(device)
+	input_file = os.path.join(args.out, "input-device.txt")  # written by the pill's settings; the chosen microphone, read again about once a second
+	chosen_name = None
+	if device is None and sd is not None:
+		chosen_name = device_name_from_file(input_file)
+		device = find_input_device(sd, chosen_name)
+	device_holder = [device]
 	if sd is not None:
 		try:
 			input_device = sd.query_devices(device if device is not None else sd.default.device[0])
@@ -387,7 +416,7 @@ def main():
 	print("Listening. Stop with Ctrl+C or by creating", stop_path, flush=True)
 	try:
 		def open_stream():
-			opened = sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=BLOCK_FRAMES, device=device, callback=callback)
+			opened = sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=BLOCK_FRAMES, device=device_holder[0], callback=callback)
 			opened.start()
 			return opened
 
@@ -473,6 +502,28 @@ def main():
 						pause_checked[0] = time.monotonic()
 						pause_chunks = pause_chunks_from_file(pause_file, default_pause_chunks)
 						voice_peak = peak_from_file(peak_file, args.voice_peak)
+						if args.device is None:
+							wanted = device_name_from_file(input_file)
+							if wanted != chosen_name:
+								chosen_name = wanted
+								device_holder[0] = find_input_device(sd, wanted)
+								event("input-changed", wanted or "system default")
+								try:
+									streams[0].abort()
+									streams[0].close()
+								except Exception:
+									pass
+								try:
+									streams[0] = open_stream()
+									state["device"] = str(sd.query_devices(device_holder[0] if device_holder[0] is not None else sd.default.device[0])["name"])
+								except Exception as error:
+									event("audio-reopen-failed", str(error))
+									device_holder[0] = None  # the chosen microphone cannot be opened: fall back to the system default
+									try:
+										streams[0] = open_stream()
+									except Exception as fallback_error:
+										event("audio-reopen-failed", str(fallback_error))
+								last_audio[0] = time.time()
 					if state.get("state") == "no-audio":
 						write_status("listening")
 					if os.path.exists(mic_flag):
