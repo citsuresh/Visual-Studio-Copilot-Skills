@@ -22,6 +22,7 @@ import traceback
 from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # the tests load this file from elsewhere
+import live_chat_settings
 import live_chat_taskbar
 
 BG = "#1b1f2a"
@@ -44,7 +45,6 @@ MIN_CARDS, MAX_CARDS = 120, 900
 MAX_HEIGHT = 720
 MAX_CARD_CHARS = 3000
 MAX_TURNS = 1000
-VISIBLE_CARDS = 50  # cards per page; older ones stay in the files and are reached with the page buttons
 PAD_X, TAG_TOP, BODY_BOTTOM, GAP = 10, 6, 7, 6
 CANCEL_W = 22  # width of the x on a waiting card
 COPY_W = 22  # width of the copy icon shown while the mouse is over a card
@@ -231,6 +231,15 @@ class Pill:
 		self.taskbar = None
 		self.width = min(max(saved["width"], MIN_WIDTH), MAX_WIDTH) if isinstance(saved.get("width"), int) else DEFAULT_WIDTH
 		self.cards_max = min(max(saved["cards_max"], MIN_CARDS), MAX_CARDS) if isinstance(saved.get("cards_max"), int) else DEFAULT_CARDS_MAX
+		prefs = live_chat_settings.clean_settings(saved)
+		self.font_size = prefs["font_size"]
+		self.visible_cards = prefs["visible_cards"]  # cards per page; older ones stay in the files and are reached with the page buttons
+		self.pause_seconds = prefs["pause_seconds"]  # None: the listener keeps its own default
+		self.default_pause = 2.0  # the default of Start-LiveChat.ps1 -PauseSeconds
+		self.colors = prefs["colors"]
+		self.settings_dialog = None
+		if self.pause_seconds is not None:
+			live_chat_settings.write_pause_file(folder, self.pause_seconds)
 		self.set_metrics()
 		self.fixed_height = bool(saved.get("fixed_height"))  # true once the user has sized the window by hand
 		self.voice_volume = min(max(saved["voice_volume"], 0), 100) if isinstance(saved.get("voice_volume"), int) else 100  # volume of the agent's voice, set with the speaker bar
@@ -248,7 +257,7 @@ class Pill:
 		self.page_end = None  # None: the newest cards; otherwise the end (exclusive) of the earlier page being read
 		self.frozen_order = None  # keep older-page ordering stable while new pickup events arrive
 		self.display_items = []
-		self.drawn_limit = 2 * VISIBLE_CARDS
+		self.drawn_limit = 2 * self.visible_cards
 		for key, flag in (("mic_muted", "mic-muted.flag"), ("voice_muted", "voice-muted.flag")):
 			if key in saved:  # restore the mute states of the last session
 				try:
@@ -290,8 +299,8 @@ class Pill:
 		image = self.chat_icon()
 		self.chat_icons = (image.zoom(2), image, image.subsample(2))
 		root.iconphoto(False, *self.chat_icons)
-		self.f_body = tkfont.Font(root=root, family="Segoe UI", size=13)
-		self.f_live = tkfont.Font(root=root, family="Segoe UI", size=13, slant="italic")
+		self.f_body = tkfont.Font(root=root, family="Segoe UI", size=self.font_size)
+		self.f_live = tkfont.Font(root=root, family="Segoe UI", size=self.font_size, slant="italic")
 		self.f_tag = tkfont.Font(root=root, family="Segoe UI", size=8)
 		self.f_date = tkfont.Font(root=root, family="Segoe UI", size=9)
 		self.f_button = tkfont.Font(root=root, family="Segoe UI", size=10)
@@ -345,9 +354,14 @@ class Pill:
 		self.pin_btn.bind("<ButtonRelease-1>", lambda event: "break")
 		self.pin_btn.bind("<Enter>", self.show_pin_tooltip)
 		self.pin_btn.bind("<Leave>", self.hide_pin_tooltip)
-		self.buttons = [self.close_btn, self.min_btn, self.pin_btn]
-		# Right to left: close, minimize, pin, speaker level and button, microphone level and button.
-		for attribute, flag, meter_attribute, meter_colour in (("voice_btn", "voice-muted.flag", "voice_level", BLUE), ("mic_btn", "mic-muted.flag", "mic_level", GREEN)):
+		self.settings_btn = tk.Canvas(self.top, width=28, height=28, bg=BG, highlightthickness=0, cursor="hand2")
+		self.settings_btn.pack(side="right", padx=(4, 0))
+		self.settings_btn.create_oval(1, 1, 27, 27, fill="#2d3446", outline="#46506a")
+		self.settings_btn.create_text(14, 14, text="\u2699", fill=FG, font=("Segoe UI Symbol", 14))
+		self.settings_btn.bind("<Button-1>", lambda event: (self.open_settings(), "break")[1])
+		self.buttons = [self.close_btn, self.min_btn, self.pin_btn, self.settings_btn]
+		# Right to left: close, minimize, pin, settings, speaker level and button, microphone level and button.
+		for attribute, flag, meter_attribute, meter_colour in (("voice_btn", "voice-muted.flag", "voice_level", self.colors["voice_bar"]), ("mic_btn", "mic-muted.flag", "mic_level", self.colors["mic_bar"])):
 			meter = tk.Canvas(self.top, width=METER_WIDTH, height=METER_HEIGHT, bg="#2d3446", highlightthickness=0)
 			meter.pack(side="right", padx=(0, 6))
 			voice = flag.startswith("voice")
@@ -396,6 +410,7 @@ class Pill:
 		self.menu.add_command(label="Clear view (the conversation is kept)", command=self.clear_conversation)
 		self.menu.add_checkbutton(label="Always on top", variable=self.pin_var, command=self.toggle_topmost)
 		self.menu.add_command(label="Auto height", command=self.auto_height)
+		self.menu.add_command(label="Settings...", command=self.open_settings)
 		self.menu.add_command(label="Close live chat", command=self.close_and_stop)
 		root.protocol("WM_DELETE_WINDOW", self.close_and_stop)
 		self.bind_all_children(root)
@@ -479,6 +494,69 @@ class Pill:
 		self.ghost.geometry("%dx%d+%d+%d" % (width, max(80, height), self.root.winfo_x(), self.root.winfo_y()))
 		return "break"
 
+	def open_settings(self):
+		if self.settings_dialog is not None:
+			try:
+				self.settings_dialog.window.lift()
+				return
+			except tk.TclError:
+				self.settings_dialog = None
+		self.settings_dialog = live_chat_settings.SettingsDialog(self)
+
+	def set_font_size(self, value):
+		"""Change the size of the card text (the settings slider and Ctrl + mouse wheel); it applies at once."""
+		value = int(min(max(round(value), live_chat_settings.FONT_RANGE[0]), live_chat_settings.FONT_RANGE[1]))
+		if value == self.font_size:
+			return
+		self.font_size = value
+		self.f_body.configure(size=value)
+		self.f_live.configure(size=value)
+		self.rewrap()
+		self.fit()
+		self.save_state()
+		if self.settings_dialog is not None:
+			self.settings_dialog.font.set(value)
+
+	def set_visible_cards(self, value):
+		value = int(min(max(round(value / 10.0) * 10, live_chat_settings.CARDS_RANGE[0]), live_chat_settings.CARDS_RANGE[1]))
+		if value == self.visible_cards:
+			return
+		self.visible_cards = value
+		self.drawn_limit = 2 * value
+		self.offset = None
+		self.page_end = None
+		self.frozen_order = None
+		self.rewrap()
+		self.save_state()
+
+	def set_pause_seconds(self, value):
+		value = round(min(max(value, live_chat_settings.PAUSE_RANGE[0]), live_chat_settings.PAUSE_RANGE[1]), 1)
+		current = self.pause_seconds if self.pause_seconds is not None else self.default_pause
+		if value == current:  # a slider that was only positioned (dialog opened or reset) is not a change
+			return
+		self.pause_seconds = value
+		live_chat_settings.write_pause_file(self.folder, self.pause_seconds)
+		self.save_state()
+
+	def set_colour(self, key, colour):
+		self.colors[key] = colour
+		if key == "mic_bar":
+			self.mic_level.itemconfig(self.mic_level.bar, fill=colour)
+		elif key == "voice_bar":
+			self.voice_level.itemconfig(self.voice_level.bar, fill=colour)
+		else:
+			self.rewrap()
+		self.save_state()
+
+	def reset_settings(self):
+		defaults = live_chat_settings.clean_settings({})
+		self.set_font_size(defaults["font_size"])
+		self.set_visible_cards(defaults["visible_cards"])
+		self.pause_seconds = None
+		live_chat_settings.write_pause_file(self.folder, None)
+		for key, colour in defaults["colors"].items():
+			self.set_colour(key, colour)
+
 	def auto_height(self):
 		"""Go back to a height that follows the conversation."""
 		self.fixed_height = False
@@ -538,7 +616,8 @@ class Pill:
 		save_settings(self.folder, {"x": self.root.winfo_x(), "bottom": self.root.winfo_y() + self.root.winfo_height(),
 									"width": self.width, "cards_max": self.cards_max, "fixed_height": self.fixed_height,
 									"mic_muted": os.path.exists(self.flag_path("mic-muted.flag")),
-									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed, "always_on_top": self.always_on_top})
+									"voice_muted": os.path.exists(self.flag_path("voice-muted.flag")), "voice_volume": self.voice_volume, "collapsed": self.collapsed, "always_on_top": self.always_on_top,
+																		"font_size": self.font_size, "visible_cards": self.visible_cards, "pause_seconds": self.pause_seconds, "colors": self.colors})
 
 	def chat_icon(self):
 		"""A speech bubble with a microphone, for the taskbar."""
@@ -658,6 +737,9 @@ class Pill:
 		canvas.create_arc(12, 7, 26, 25, start=-50, extent=100, style="arc", outline=colour, width=2)
 
 	def on_wheel(self, event):
+		if event.state & 0x0004:  # Ctrl + wheel: the font size
+			self.set_font_size(self.font_size + (1 if event.delta > 0 else -1))
+			return "break"
 		self.canvas.yview_scroll(int(-event.delta / 120) * 2, "units")
 		self.hover_card(event.x_root - self.canvas.winfo_rootx(), event.y_root - self.canvas.winfo_rooty())
 
@@ -765,9 +847,11 @@ class Pill:
 		"""Draw one card with its top edge at y; returns (the body text item, the card height). cancel_utc: a waiting card gets an x that cancels that sentence."""
 		canvas = self.canvas
 		user = role == "user"
-		fill = LIVE_CARD if live else (USER_CARD if user else (WORK_CARD if working else BOT_CARD))
-		text_colour = USER_TEXT if user else (WORK_TEXT if working else BOT_TEXT)
-		edge = "#2f6b47" if user else ("#6a4fb0" if working else "#2f5f93")
+		kind = "user_card" if user else ("work_card" if working else "bot_card")
+		fill = self.colors[kind]
+		text_colour, edge = live_chat_settings.card_style(kind, fill)
+		if live:  # the sentence being spoken: the user's colour, slightly toward the background
+			fill = LIVE_CARD if self.colors["user_card"] == live_chat_settings.DEFAULT_COLORS["user_card"] else live_chat_settings.mix(fill, BG, 0.3)
 		tag = ("You (speaking)" if live else "You") if user else "Copilot"
 		if queued:  # said, but the agent has not picked it up yet: dimmed
 			fill, text_colour, tag = "#17251d", "#7f9a89", "You (waiting)"
@@ -878,7 +962,7 @@ class Pill:
 		"""Go to the next page; past the last one it returns to the live view."""
 		if self.page_end is None:
 			return
-		self.page_end += VISIBLE_CARDS
+		self.page_end += self.visible_cards
 		self.scroll_to = 0
 		self.full_rebuild = True
 		self.signature = None
@@ -963,13 +1047,13 @@ class Pill:
 			self.offset = None
 			self.frozen_order = None
 		if self.page_end is not None:  # reading an earlier page: nothing new is drawn until the person pages forward
-			self.offset = max(0, self.page_end - VISIBLE_CARDS)
+			self.offset = max(0, self.page_end - self.visible_cards)
 			turns = turns[self.offset:self.page_end]
 			pending = False
 		else:
 			if self.offset is None or total < self.offset or total - self.offset > self.drawn_limit:
-				self.offset = max(0, total - VISIBLE_CARDS)  # a new card is appended without redrawing; the window is trimmed only now and then
-				self.drawn_limit = 2 * VISIBLE_CARDS
+				self.offset = max(0, total - self.visible_cards)  # a new card is appended without redrawing; the window is trimmed only now and then
+				self.drawn_limit = 2 * self.visible_cards
 				self.full_rebuild = True
 			turns = turns[self.offset:]
 		shown = [(turn["role"], turn["text"], bool(turn.get("queued")), bool(turn.get("cancelled")), item_order_key(turn)) for turn in turns]
@@ -990,12 +1074,12 @@ class Pill:
 			self.last_day = None
 			y = 3
 			if self.offset:  # older cards exist: a button at the top shows the previous page
-				y += self.draw_button("\u25b2  Show %d earlier cards" % min(VISIBLE_CARDS, self.offset), self.show_older, y) + GAP
+				y += self.draw_button("\u25b2  Show %d earlier cards" % min(self.visible_cards, self.offset), self.show_older, y) + GAP
 			for turn in turns:
 				y = self.add_turn(turn, y)
 			if self.page_end is not None:  # reading an earlier page: a button at the bottom shows the next one
 				left = total - self.page_end
-				text = "\u25bc  Show %d newer cards" % VISIBLE_CARDS if left > VISIBLE_CARDS else "\u25bc  Back to the latest cards"
+				text = "\u25bc  Show %d newer cards" % self.visible_cards if left > self.visible_cards else "\u25bc  Back to the latest cards"
 				y += self.draw_button(text, self.show_newer, y) + GAP
 			if not any(item[0] != "marker" for item in shown) and hint and not pending:
 				self.hint_item = canvas.create_text(4, y, anchor="nw", text=hint, fill=MUTED, font=self.f_body)
@@ -1201,7 +1285,7 @@ class Pill:
 		peak = float(status.get("peak") or 0.0)
 		mic_muted = os.path.exists(self.flag_path("mic-muted.flag"))
 		self.mic_level.coords(self.mic_level.bar, 0, 2, 0 if mic_muted else min(1.0, peak * 4) * METER_WIDTH, METER_HEIGHT - 2)
-		self.mic_level.itemconfig(self.mic_level.bar, fill=GREEN if peak > 0.02 else MUTED)
+		self.mic_level.itemconfig(self.mic_level.bar, fill=self.colors["mic_bar"] if peak > 0.02 else MUTED)
 
 		at_bottom = self.canvas.yview()[1] >= 0.98  # follow new messages unless the user scrolled up
 		signature = (len(items), items[-1]["text"] if items else "", item_order_signature(items), colour == GREEN, pending, working, queued_count)

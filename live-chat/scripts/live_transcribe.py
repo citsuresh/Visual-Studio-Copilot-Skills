@@ -225,6 +225,18 @@ def rms_level(chunk):
 	return level, peak
 
 
+def pause_chunks_from_file(path, default_chunks):
+	"""The end-of-sentence pause in chunks from the pill's settings file (seconds, 0.5 to 5); the default when the file is missing or invalid."""
+	try:
+		with open(path, "r", encoding="utf-8") as handle:
+			seconds = float(handle.read().strip())
+	except (OSError, ValueError):
+		return default_chunks
+	if not 0.5 <= seconds <= 5.0:
+		return default_chunks
+	return max(1, round(seconds * SAMPLE_RATE / BLOCK_FRAMES))
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument("--out", default=os.path.join(os.path.expanduser("~"), ".copilot", "live-chat"), help="output folder (default: %%USERPROFILE%%\\.copilot\\live-chat)")
@@ -294,7 +306,9 @@ def main():
 		print("Another live chat listener is already running; only one can be active.", file=sys.stderr)
 		return 4
 	session_limit = min(args.session_seconds, 290) * BYTES_PER_SECOND
-	pause_chunks = max(1, round(args.pause_seconds * SAMPLE_RATE / BLOCK_FRAMES))
+	pause_chunks = default_pause_chunks = max(1, round(args.pause_seconds * SAMPLE_RATE / BLOCK_FRAMES))
+	pause_file = os.path.join(args.out, "pause-seconds.txt")  # written by the pill's settings; read again about once a second
+	pause_checked = [0.0]
 
 	os.makedirs(args.out, exist_ok=True)
 	transcript_path = os.path.join(args.out, "transcript.txt")
@@ -443,6 +457,9 @@ def main():
 							write_status()
 						continue
 					last_audio[0] = time.time()
+					if time.monotonic() - pause_checked[0] >= 1.0:
+						pause_checked[0] = time.monotonic()
+						pause_chunks = pause_chunks_from_file(pause_file, default_pause_chunks)
 					if state.get("state") == "no-audio":
 						write_status("listening")
 					if os.path.exists(mic_flag):

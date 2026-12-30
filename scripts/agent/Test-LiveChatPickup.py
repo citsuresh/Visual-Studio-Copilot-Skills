@@ -296,5 +296,90 @@ class PinTests(unittest.TestCase):
         self.assertEqual(self.release(20, pinned=True), [])
 
 
+class SettingsTests(unittest.TestCase):
+    settings = pill.live_chat_settings
+
+    def test_invalid_saved_values_fall_back_to_defaults_and_limits(self):
+        clean = self.settings.clean_settings({"font_size": 99, "visible_cards": "x", "pause_seconds": 9,
+                                              "colors": {"user_card": "red", "bot_card": "#ABCDEF"}})
+        self.assertEqual((clean["font_size"], clean["visible_cards"], clean["pause_seconds"]), (20, 50, 5.0))
+        self.assertEqual(clean["colors"]["user_card"], self.settings.DEFAULT_COLORS["user_card"])
+        self.assertEqual(clean["colors"]["bot_card"], "#abcdef")
+        self.assertEqual(self.settings.clean_settings({})["font_size"], 12)
+        self.assertIsNone(self.settings.clean_settings({})["pause_seconds"])
+
+    def test_default_cards_keep_their_original_text_and_edge_and_custom_cards_stay_readable(self):
+        self.assertEqual(self.settings.card_style("user_card", "#21402d"), ("#d9f7e1", "#2f6b47"))
+        self.assertEqual(self.settings.card_style("bot_card", "#ffffff")[0], "#14181f")
+        self.assertEqual(self.settings.card_style("bot_card", "#000000")[0], "#f2f4f8")
+
+    def test_ctrl_wheel_changes_the_font_size_within_limits_and_it_is_remembered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+                try:
+                    window.root.update()
+                    self.assertEqual(window.f_body.cget("size"), 12)
+                    window.on_wheel(MagicMock(state=0x0004, delta=120))
+                    self.assertEqual((window.font_size, window.f_body.cget("size")), (13, 13))
+                    window.on_wheel(MagicMock(state=0x0004, delta=-120))
+                    window.on_wheel(MagicMock(state=0x0004, delta=-120))
+                    self.assertEqual(window.font_size, 11)
+                    for _ in range(30):
+                        window.on_wheel(MagicMock(state=0x0004, delta=-120))
+                    self.assertEqual(window.font_size, 9)
+                finally:
+                    window.root.destroy()
+                window = pill.Pill(folder, False)
+                try:
+                    self.assertEqual(window.font_size, 9)
+                finally:
+                    window.root.destroy()
+
+    def test_the_dialog_follows_ctrl_wheel_and_changes_apply_at_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(pill.Pill, "tick"), patch.object(pill, "no_activate"):
+                window = pill.Pill(folder, False)
+                try:
+                    window.root.update()
+                    window.open_settings()
+                    dialog = window.settings_dialog
+                    window.root.update()
+                    self.assertFalse((Path(folder) / "pause-seconds.txt").exists())  # opening the dialog changes nothing
+                    window.on_wheel(MagicMock(state=0x0004, delta=120))
+                    self.assertEqual(int(dialog.font.get()), 13)
+                    dialog.font.set(16)
+                    window.root.update()
+                    self.assertEqual(window.font_size, 16)
+                    window.set_pause_seconds(3.0)
+                    self.assertEqual((Path(folder) / "pause-seconds.txt").read_text(), "3.0")
+                    window.set_colour("mic_bar", "#112233")
+                    self.assertEqual(window.mic_level.itemcget(window.mic_level.bar, "fill"), "#112233")
+                    window.set_visible_cards(20)
+                    self.assertEqual(window.visible_cards, 20)
+                    dialog.reset()
+                    window.root.update()
+                    self.assertEqual((window.font_size, window.visible_cards, window.pause_seconds), (12, 50, None))
+                    self.assertFalse((Path(folder) / "pause-seconds.txt").exists())
+                    self.assertEqual(window.colors, self.settings.DEFAULT_COLORS)
+                    dialog.close()
+                    self.assertIsNone(window.settings_dialog)
+                finally:
+                    window.root.destroy()
+
+
+class ListenerPauseTests(unittest.TestCase):
+    def test_the_listener_reads_the_pause_from_the_settings_file(self):
+        spec = importlib.util.spec_from_file_location("live_transcribe_under_test", PILL.parent / "live_transcribe.py")
+        listener = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(listener)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "pause-seconds.txt")
+            self.assertEqual(listener.pause_chunks_from_file(path, 7), 7)
+            for text, expected in (("2.0", round(2.0 * listener.SAMPLE_RATE / listener.BLOCK_FRAMES)), ("0.1", 7), ("abc", 7)):
+                Path(path).write_text(text)
+                self.assertEqual(listener.pause_chunks_from_file(path, 7), expected)
+
+
 if __name__ == "__main__":
     unittest.main()
