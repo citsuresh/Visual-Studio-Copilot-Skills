@@ -30,12 +30,12 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 39,
-      "whatsNew": "Runs already known read-only UI calls in one command to save time."
+      "version": 40,
+      "whatsNew": "Prints only matched elements when reading, and describes the inspect output."
     },
     "ui-map": {
-      "version": 4,
-      "whatsNew": "Adds a list command for known apps and screens, and says read-only tasks save screens too."
+      "version": 5,
+      "whatsNew": "JSON arguments can be read from a file, because Windows PowerShell 5.1 breaks quoted JSON."
     },
     "ui-navigation-orchestrator": {
       "version": 9,

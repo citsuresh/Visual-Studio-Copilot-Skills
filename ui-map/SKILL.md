@@ -5,8 +5,10 @@ description: 'Use a personal local SQLite map of observed UI screens and verifie
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 4`.
+- `CURRENT_SKILL_VERSION = 5`.
 - Changelog:
+  - v5 - JSON arguments can be read from a file, because Windows PowerShell 5.1 breaks quoted JSON.
+    Use --signature "@file.json" there.
   - v4 - Adds a list command for known apps and screens, and says read-only tasks save screens too.
   - v3 - Applies to every UI interaction, saving during exploration and correcting the map when the app has changed.
   - v2 — Saves a verified alternate route in the same task and records selectors and gotchas with each edge.
@@ -44,6 +46,17 @@ A node is one observed semantic UI state. Give it a stable ID and a small JSON s
 
 ```powershell
 python $UiMap node --app-id "publisher.product" --node-id "settings.network" --label "Network settings" --signature '{"window":"Settings","selectedTab":"Network"}'
+```
+
+The JSON examples here work as written in PowerShell 7 and in bash. **Windows PowerShell 5.1 removes their
+double quotes**, so there write the JSON to a temporary file and pass `@<path>`. This works for `--signature`,
+`--action`, `--when` and `--context` (ui-map v5 or later). Delete the file afterwards:
+
+```powershell
+$json = Join-Path $env:TEMP "ui-map-$PID.json"
+@{ window = 'Settings'; selectedTab = 'Network' } | ConvertTo-Json -Compress | Set-Content -LiteralPath $json -Encoding UTF8
+python $UiMap node --app-id "publisher.product" --node-id "settings.network" --label "Network settings" --signature "@$json"
+Remove-Item -LiteralPath $json
 ```
 
 An edge describes one action from a source node to a destination node. Preconditions are exact context key/value requirements; a planner only uses an edge when every required key is present and equal in the live context:

@@ -47,6 +47,15 @@ class UiMapCliTests(unittest.TestCase):
         return self.run_cli("plan", "--app-id", self.app, "--from", "home", "--to", "target",
                             "--context", context)
 
+    def test_json_arguments_can_come_from_a_file(self):
+        source = Path(self.temp.name) / "signature.json"
+        source.write_text('{"window": "Two words", "tab": "it\'s"}', encoding="utf-8-sig")
+        self.run_cli("node", "--app-id", self.app, "--node-id", "from-file",
+                     "--label", "From file", "--signature", "@" + str(source))
+        missing = "@" + str(source) + ".missing"
+        self.run_cli("node", "--app-id", self.app, "--node-id", "no-file",
+                     "--label", "No file", "--signature", missing, expected=2)
+
     def test_selects_faster_verified_route_and_ignores_unverified_edges(self):
         first = self.add_edge("home", "menu", "menu", {"control": "Settings"})["edge_id"]
         second = self.add_edge("menu", "target", "uia", {"control": "Network"})["edge_id"]

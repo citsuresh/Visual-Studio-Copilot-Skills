@@ -943,3 +943,7 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 ## 2026-12-30: known reads run in one command (ui-interaction v39)
 
 One read-only task took about 34 s as six separate steps, mostly the time between them; the same reads as one command took 3.6 s of command time (one run each). The skill now tells agents to combine known read-only calls. A toolkit `batch` command is designed in `docs/UI_BATCH_DESIGN.md` and waits for a measurement. Input is not combined, because the checks for the person's keyboard and mouse run between steps in the caller.
+
+## 2026-12-30: gaps from the first trial of combined reads (ui-interaction v40, ui-map v5)
+
+A fresh agent followed v39. A broad filter printed sidebar names, including project and account names, into its tool output; it guessed an `inspect` property name wrong; and saving to the map failed on JSON quoting. The skill now says to print only matches and lists the output fields. Windows PowerShell 5.1 drops the quotes in a JSON argument, and escaping them by hand still split a value with a space (tested), so the helper reads `@file`.

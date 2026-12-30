@@ -94,6 +94,12 @@ def initialize(connection: sqlite3.Connection) -> None:
 
 
 def parse_json_object(text: str, argument: str) -> dict[str, Any]:
+    # "@path" reads the JSON from a file: Windows PowerShell 5.1 damages quotes in native arguments.
+    if text.startswith("@"):
+        try:
+            text = Path(text[1:]).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as error:
+            raise ValueError(f"{argument} file could not be read: {type(error).__name__}") from error
     try:
         value = json.loads(text)
     except json.JSONDecodeError as error:

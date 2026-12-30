@@ -5,13 +5,15 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 39`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 40`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v40 - Prints only matched elements when reading, and describes the inspect output.
+    A broad filter had printed sidebar names into tool output.
   - v39 - Runs already known read-only UI calls in one command to save time.
     Input still goes one checked step at a time.
   - v38 - Loading AgentCursor.ps1 no longer overwrites the caller's variables such as $restore.
@@ -208,6 +210,12 @@ Most of a UI task's time goes into the turns between commands, not into the comm
   and `find-all` with no elements are successful calls, so read each result.
 - Read once and filter in the script (one `inspect` with `--controlType` and a large enough `--maxDepth`), in
   place of one search per element.
+- **Print only the matched elements and the fields you need.** A broad filter, for example by screen position,
+  also matches sidebar entries, whose names can hold project, account or chat titles. Match on name, automation
+  ID or control type, and report a count when the matches are not the expected ones.
+- `inspect` returns `{ "success", "root" }`. Each element has `Name`, `ControlType`, `ClassName`,
+  `AutomationId`, `IsEnabled`, `IsOffscreen`, `BoundingRect` (`X`, `Y`, `Width`, `Height`) and `Children`;
+  search `root` and its `Children` recursively. `depthLimited: true` means elements lie below `--maxDepth`.
 - Read-only calls only. Clicks, typing and foreground changes keep the guarded input lifecycle, one checked
   step at a time.
 
