@@ -30,8 +30,8 @@
       "whatsNew": "Distinguish server acceptance from phone delivery and offer optional user-confirmed receipt checks without automatic resends or changing notification consent."
     },
     "ui-interaction": {
-      "version": 38,
-      "whatsNew": "Loading AgentCursor.ps1 no longer overwrites the caller's variables such as $restore."
+      "version": 39,
+      "whatsNew": "Runs already known read-only UI calls in one command to save time."
     },
     "ui-map": {
       "version": 4,

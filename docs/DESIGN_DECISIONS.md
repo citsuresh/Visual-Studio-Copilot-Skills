@@ -939,3 +939,7 @@ agent-orchestrator v51 and v52: after `-Kind answer` the agent's result replies 
 
 - **Decision:** Document `refs` and the new `usage-breakdown` keys, and tell the agent that an empty `refs` result and `unknown` values are not evidence of absence.
 - **Rationale:** Visual Studio stopped writing `session-store.db` on one machine (observed 2026-12-14), so these values come from session logs, where commit information is often missing.
+
+## 2026-12-30: known reads run in one command (ui-interaction v39)
+
+One read-only task took about 34 s as six separate steps, mostly the time between them; the same reads as one command took 3.6 s of command time (one run each). The skill now tells agents to combine known read-only calls. A toolkit `batch` command is designed in `docs/UI_BATCH_DESIGN.md` and waits for a measurement. Input is not combined, because the checks for the person's keyboard and mouse run between steps in the caller.

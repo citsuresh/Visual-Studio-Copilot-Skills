@@ -5,13 +5,15 @@ description: 'Generic Windows UI automation primitives via AgentDebugToolkit''s 
 
 ## Skill Version
 
-- `CURRENT_SKILL_VERSION = 38`. Compare this file's version against the source-of-truth copy at
+- `CURRENT_SKILL_VERSION = 39`. Compare this file's version against the source-of-truth copy at
   `<skills repo>\ui-interaction\SKILL.md` (the clone path is in
   `%USERPROFILE%\.copilot\skills-source.json`, see Step 0), and against that clone's
   GitHub upstream, once at the start of a
   session, the same way `agent-orchestrator` does — only one installed copy, one source of truth,
   no per-project marker needed.
 - Changelog:
+  - v39 - Runs already known read-only UI calls in one command to save time.
+    Input still goes one checked step at a time.
   - v38 - Loading AgentCursor.ps1 no longer overwrites the caller's variables such as $restore.
     Assigning a result to that name failed, so a working focus restore was reported as unverified.
   - v37 - Saves the screen to ui-map for read-only tasks too, before answering.
@@ -195,6 +197,19 @@ ordinary UI interaction.
 
 This is caller guidance, not a per-click hook: `ui-interaction` performs and observes UI actions,
 `ui-map` stores them, and the caller judges outcomes. A map does not prove a task succeeded.
+
+## Run known reads together
+
+Most of a UI task's time goes into the turns between commands, not into the commands.
+
+- When the reads are already known (from `ui-map` or an earlier look), run them in one command and print every
+  result with a label.
+- Check each call's result. Stop at the first failed call and say which one. `find-first` with `found: false`
+  and `find-all` with no elements are successful calls, so read each result.
+- Read once and filter in the script (one `inspect` with `--controlType` and a large enough `--maxDepth`), in
+  place of one search per element.
+- Read-only calls only. Clicks, typing and foreground changes keep the guarded input lifecycle, one checked
+  step at a time.
 
 ## Prerequisites / environment
 
